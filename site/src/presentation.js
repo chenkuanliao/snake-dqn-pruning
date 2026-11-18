@@ -130,7 +130,7 @@ export function timeline(container, context) {
     slider.value = 0;
     function update() {
       const checkpoint = checkpoints[Number(slider.value)];
-      const steps = `${number(checkpoint.env_step)} steps`;
+      const steps = `${number(checkpoint.env_step)} steps${checkpoint.id === "final" ? " · selected" : ""}`;
       label.value = `${steps} · ${score(checkpoint.validation_mean)} mean food`;
       label.dataset.checkpoint = checkpoint.id;
       slider.setAttribute("aria-valuetext", label.value);
@@ -299,7 +299,9 @@ export async function matched(container, context) {
   const data = await curve(context, "matched");
   if (!data) return;
   if (!data.pairs.length) return message(container, "No matched-budget pairs were exported.");
+  const scratchWins = data.pairs.filter(pair => pair.scratch_mean > pair.pruned_mean).length;
   container.innerHTML = `
+    <p class="detail">Scratch had the higher mean at ${number(scratchWins)} of ${number(data.pairs.length)} matched sizes.</p>
     <p class="detail">Scores are held-out mean food ± SD across training seeds. The delta is pruned minus scratch, paired by training seed.</p>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Matched-budget results"></div>`;
   const rows = [...data.pairs].sort((a, b) => a.param_count - b.param_count).map(pair => [

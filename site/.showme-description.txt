@@ -1,0 +1,1 @@
+Interactive presentation for a Snake DQN compression study. Compare compact and reference policies, step through how they learn and prune, and explore the results when both training routes receive the same interaction budget.

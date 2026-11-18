@@ -1,15 +1,15 @@
 import "./style.css";
-import { connectRecording, getJSON, score } from "./player.js";
+import { connectRecording, getJSON, number, score } from "./player.js";
 import { failureGallery, headToHead, inspection, matched, pruning, sizeExplorer, timeline } from "./presentation.js";
 
 const chapters = [
-  ["head-to-head", "Head-to-head", "Play", "Give each policy the same starting seed. Compare the reference with the smallest qualifying models from scratch training and pruning.", headToHead],
-  ["training-timeline", "Training timeline", "Learn", "Move through the saved checkpoints. Each point pairs a validation score with a game played by that version of the policy.", timeline],
-  ["size-explorer", "Size explorer", "Compare", "Choose a point to play a representative model. The dashed line marks the minimum held-out score needed to qualify.", sizeExplorer],
-  ["pruning", "The pruning process", "Prune", "Follow the cuts through the hidden layers. Each neuron keeps its original ID, so you can track exactly which units disappear.", pruning],
-  ["matched-budget", "Matched training budget", "Measure", "Compare policies of the same architecture with equal training budgets to see how much fine-tuning after pruning changes the score.", matched],
-  ["agent-inspection", "Inside the agent", "Inspect", "Step through a game to see the 11 binary inputs, the three Q-values, and the move chosen by the policy.", inspection],
-  ["failure-gallery", "Failure gallery", "Investigate", "Replay a small policy’s failure beside the reference on the identical seed. Filter by the way the game ended.", failureGallery],
+  ["head-to-head", "Head-to-head", "Give each policy the same starting seed. Compare the reference with the smallest qualifying models from scratch training and pruning.", headToHead],
+  ["training-timeline", "Training timeline", "Move through the saved checkpoints. Each point pairs a validation score with a game played by that version of the policy.", timeline],
+  ["size-explorer", "Size explorer", "Choose a point to play a representative model. The dashed line marks the minimum held-out score needed to qualify.", sizeExplorer],
+  ["pruning", "The pruning process", "Follow the cuts through the hidden layers. Each neuron keeps its original ID, so you can track exactly which units disappear.", pruning],
+  ["matched-budget", "Matched training budget", "Compare policies of the same architecture with equal training budgets to see how much fine-tuning after pruning changes the score.", matched],
+  ["agent-inspection", "Inside the agent", "Step through a game to see the 11 binary inputs, the three Q-values, and the move chosen by the policy.", inspection],
+  ["failure-gallery", "Failure gallery", "Replay a small policy’s failure beside the reference on the identical seed. Filter by the way the game ended.", failureGallery],
 ];
 
 const recordedChapters = new Set(["head-to-head", "training-timeline", "pruning"]);
@@ -36,16 +36,20 @@ for (const [id, title] of chapters) {
 }
 nav.append(label, list);
 
-function studyStats(data) {
-  if (!data) return;
+function studyStats(manifest) {
+  if (!manifest) return;
+  const data = manifest.study;
   const retention = Number.isFinite(data.retention_fraction)
     ? new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 }).format(data.retention_fraction)
     : "—";
   const metrics = [
     ["Reference mean food", score(data.reference_mean)],
-    ["Retention target", retention],
-    ["Qualifying mean food", score(data.threshold)],
+    [`${retention} retention target`, score(data.threshold)],
   ];
+  for (const [role, label] of [["scratch", "Smallest qualifying scratch"], ["pruned", "Smallest qualifying pruned"]]) {
+    const model = manifest.models.find(model => model.id === manifest.roles[role]);
+    if (model?.passes) metrics.push([label, `${number(model.param_count)} params`]);
+  }
   study.replaceChildren(...metrics.map(([name, value]) => {
     const group = document.createElement("div");
     const term = document.createElement("dt");
@@ -60,7 +64,8 @@ function studyStats(data) {
 async function navigate(moveFocus = false) {
   const id = location.hash.slice(1);
   if (id === "main" && active) return;
-  const [chapter, title, topic, description, mount] = chapters.find(([key]) => key === id) ?? chapters[0];
+  const index = Math.max(0, chapters.findIndex(([key]) => key === id));
+  const [chapter, title, description, mount] = chapters[index];
   if (active === chapter) return;
   active = chapter;
   pending?.abort();
@@ -73,11 +78,14 @@ async function navigate(moveFocus = false) {
   view.dataset.view = chapter;
   view.innerHTML = `
     <header class="chapter-header">
-      <p class="eyebrow chapter-topic">${topic}</p>
       <h2 id="view-title" tabindex="-1">${title}</h2>
       <p>${description}</p>
     </header>
-    <div class="chapter-content" data-content><p class="empty" role="status">Loading study data…</p></div>`;
+    <div class="chapter-content" data-content><p class="empty" role="status">Loading study data…</p></div>
+    <nav class="chapter-steps" aria-label="Presentation sequence">
+      ${chapters[index - 1] ? `<a href="#${chapters[index - 1][0]}" rel="prev">← ${chapters[index - 1][1]}</a>` : ""}
+      ${chapters[index + 1] ? `<a href="#${chapters[index + 1][0]}" rel="next">${chapters[index + 1][1]} →</a>` : ""}
+    </nav>`;
   const heading = view.querySelector("h2");
   const content = view.querySelector("[data-content]");
   if (moveFocus && id !== "main") heading.focus();
@@ -109,6 +117,17 @@ async function navigate(moveFocus = false) {
   }
 }
 
-dataset.then(manifest => studyStats(manifest?.study));
+dataset.then(studyStats);
 window.addEventListener("hashchange", () => navigate(true));
+window.addEventListener("keydown", event => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+      || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+      || (event.target instanceof Element && event.target.closest("input, select, button, canvas, video, a, [role=button], [contenteditable]"))) return;
+  const index = chapters.findIndex(([key]) => key === active);
+  const neighbor = chapters[index + (event.key === "ArrowRight" ? 1 : -1)];
+  if (neighbor) {
+    event.preventDefault();
+    location.hash = neighbor[0];
+  }
+});
 navigate();

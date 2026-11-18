@@ -49,14 +49,13 @@ main { max-width: 1350px; margin-inline: auto; padding: 0 clamp(18px, 4vw, 58px)
   padding: clamp(38px, 6vw, 85px) 0 clamp(32px, 5vw, 65px);
   border-bottom: 1px solid var(--line);
 }
-.eyebrow, .nav-title {
+.nav-title {
   margin: 0;
   font: 700 12px/1.4 var(--mono);
   text-transform: uppercase;
   letter-spacing: .12em;
   color: var(--green);
 }
-.signal { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--green); vertical-align: 1px; }
 h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
 h1 { font-size: clamp(50px, 8.1vw, 111px); line-height: .92; letter-spacing: -.055em; margin: 15px 0 20px; }
 h1 em { color: var(--accent); font-weight: inherit; }
@@ -77,7 +76,8 @@ h1 em { color: var(--accent); font-weight: inherit; }
 #chapters a[aria-current] { border-left-color: var(--green); color: #274c37; }
 #view { min-width: 0; }
 .chapter-header { padding-bottom: 22px; }
-.chapter-topic { color: var(--accent); }
+.chapter-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 20px; font-size: 14px; font-weight: 650; }
+.chapter-steps [rel="next"] { margin-left: auto; }
 .chapter-header h2 { font-size: clamp(35px, 5vw, 62px); letter-spacing: -.045em; line-height: 1.04; margin: 7px 0 10px; }
 .chapter-header p:last-child { max-width: 65ch; color: var(--muted); margin: 0; line-height: 1.55; }
 .chapter-content { min-width: 0; border: 1px solid var(--line); background: var(--paper); padding: clamp(13px, 2vw, 24px); border-radius: 12px; }
