@@ -18,7 +18,7 @@ import torch
 import yaml
 
 from snake_rl.env import SnakeEnv
-from snake_rl.logging import append_row, initialize_run, write_json
+from snake_rl.logging import append_row, archive_attempt, initialize_run, write_json
 
 
 DEATH_CAUSES = ("wall", "self", "timeout")
@@ -91,11 +91,15 @@ def run_baseline(config: dict, runs: Path) -> None:
     for seed in config["train_seeds"]:
         run_id = f"baseline_random_s{seed}"
         path = runs / run_id
-        if (path / "meta.json").is_file():
-            meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
-            if meta["status"] == "done":
+        if path.exists() or path.is_symlink():
+            try:
+                meta = json.loads((path / "meta.json").read_text(encoding="utf-8"))
+            except (FileNotFoundError, NotADirectoryError, ValueError):
+                meta = None
+            if isinstance(meta, dict) and meta.get("status") == "done":
                 print(f"{run_id} already complete")
                 continue
+            print(f"{run_id}: archived interrupted run under {archive_attempt(path)}")
         valid_start, valid_end = config["validation_seeds"]
         heldout_start, heldout_end = config["heldout_seeds"]
         resolved = {

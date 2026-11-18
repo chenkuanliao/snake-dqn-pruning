@@ -101,6 +101,10 @@ def _resolve_config(config: dict, parent_run_id: str | None) -> dict:
     if resolved["train_seed"] in HELDOUT_SEEDS or any(seed in HELDOUT_SEEDS for seed in seeds):
         raise ValueError("training and validation seeds must be disjoint from the held-out set")
     resolved["validation_seeds"] = list(seeds)
+    if len(set(seeds)) != len(seeds):
+        raise ValueError("validation seeds must be unique")
+    if resolved["experiment"] == "reference" and list(seeds) != DEFAULTS["validation_seeds"]:
+        raise ValueError("reference validation requires exactly the fixed validation set")
     return resolved
 
 
@@ -124,8 +128,15 @@ def train_run(
         parent_run_id = _check_run_id(parent_run_id)
         if parent_run_id == run_id:
             raise ValueError("a run cannot be its own parent")
-        parent_meta = runs / parent_run_id / "meta.json"
-        ancestor_steps = json.loads(parent_meta.read_text(encoding="utf-8"))["env_steps_total"]
+        if initial_model is None:
+            raise ValueError("a lineage run requires inherited weights")
+        parent_path = runs / parent_run_id
+        parent_meta = json.loads((parent_path / "meta.json").read_text(encoding="utf-8"))
+        parent_checkpoint = Path("checkpoints") / "final.pt"
+        if parent_meta["status"] != "done" or not (parent_path / parent_checkpoint).is_file():
+            raise ValueError("a lineage run requires a completed parent with a selected checkpoint")
+        ancestor_steps = parent_meta["env_steps_total"]
+        config["parent_checkpoint"] = parent_checkpoint.as_posix()
 
     from .evaluate import evaluate
 

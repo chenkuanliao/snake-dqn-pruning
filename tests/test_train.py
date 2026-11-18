@@ -165,6 +165,18 @@ def test_validation_failure_records_actions_taken(tmp_path, tiny_config, monkeyp
     assert set(_checkpoints(path)) == {"step_7"}
 
 
+def test_reference_requires_fixed_validation_and_lineage_requires_weights(tmp_path, tiny_config):
+    with pytest.raises(ValueError, match="fixed validation"):
+        train_run({**tiny_config, "experiment": "reference"}, tmp_path)
+
+    with pytest.raises(ValueError, match="unique"):
+        train_run({**tiny_config, "validation_seeds": [1000, 1000]}, tmp_path)
+
+    with pytest.raises(ValueError, match="inherited weights"):
+        train_run(tiny_config, tmp_path, parent_run_id="reference_8-4_s2")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_launcher_retries_and_skips(tmp_path, tiny_config):
     runs = tmp_path / "runs"
     interrupted = runs / "test_3_s2"

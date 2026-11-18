@@ -52,7 +52,7 @@ def read_csv(path: Path) -> list[dict]:
 
 def write_csv(path: Path, fields, rows) -> None:
     with path.open("w", newline="", encoding="utf-8") as output:
-        writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(output, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 

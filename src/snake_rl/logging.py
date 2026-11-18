@@ -49,6 +49,19 @@ def initialize_run(path: Path, config: dict, *, pruning: bool = False) -> None:
                 csv.writer(output).writerow(fields)
 
 
+def archive_attempt(path: Path) -> Path:
+    """Preserve the contents of an interrupted run before recreating its ID."""
+    archive = path.parent / ".attempts" / path.name
+    archive.mkdir(parents=True, exist_ok=True)
+    attempt = 1
+    destination = archive / f"attempt-{attempt}"
+    while destination.exists() or destination.is_symlink():
+        attempt += 1
+        destination = archive / f"attempt-{attempt}"
+    path.rename(destination)
+    return destination
+
+
 def append_row(path: Path, table: str, row: dict) -> None:
     fields = TABLE_FIELDS[table]
     if set(row) != set(fields):

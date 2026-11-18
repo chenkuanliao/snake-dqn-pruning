@@ -14,6 +14,8 @@ import yaml
 
 def _expand_grid(config: dict) -> list[dict]:
     shared = config.copy()
+    if shared.get("parent_run_id") is not None:
+        raise ValueError("the scratch launcher cannot inherit a parent checkpoint")
     architectures = shared.pop("architectures", None)
     if architectures is None:
         architectures = [shared["arch"]]
@@ -32,6 +34,7 @@ def _expand_grid(config: dict) -> list[dict]:
 
 def _run(config: dict, runs: Path) -> str:
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    from .logging import archive_attempt
     from .train import run_id_for, train_run
 
     run_id = run_id_for(config)
@@ -50,17 +53,10 @@ def _run(config: dict, runs: Path) -> str:
             if isinstance(meta, dict) and meta.get("status") == "done":
                 return f"{run_id} already complete"
 
-            archive = runs / ".attempts" / run_id
-            archive.mkdir(parents=True, exist_ok=True)
-            attempt = 1
-            destination = archive / f"attempt-{attempt}"
-            while destination.exists() or destination.is_symlink():
-                attempt += 1
-                destination = archive / f"attempt-{attempt}"
-            path.rename(destination)
+            destination = archive_attempt(path)
             message = f" (previous attempt archived at {destination})"
 
-        train_run(config, runs, parent_run_id=config.get("parent_run_id"))
+        train_run(config, runs)
         return f"{run_id} complete{message}"
 
 
