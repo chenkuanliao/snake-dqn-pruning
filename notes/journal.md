@@ -25,3 +25,8 @@
 - Verified exact agreement to float tolerance between each clipped model and the corresponding masked parent on all 2,048 binary input vectors for one trained reference. The automated tests also cover multi-cut original indices, tie-breaking and restart, and the production launcher skipped all 35 completed records when rerun.
 - The 32-16 cut reached the validation line after fine-tuning at a 67.3% parameter reduction. Its mean recovered from 7.076 immediately after the cut to 33.200 after tuning. The three most compressed stages had much lower post-tune means. The activation pilot initially disrupted play more than outgoing-weight ranking at the same first cut. Both routes recovered after tuning.
 - Phase 4 checks passed. Verified all removal lists against original IDs, dense tensor shapes after each cut, and cumulative budgets covering the reference plus every 15,000-step continuation. All pre/post scores are computed on the fixed validation set and summarize five seeds. No held-out scores were used to choose the cuts.
+
+## Phase 5
+
+- Completed 30 scratch runs with architecture-specific budgets directly derived from the pruning records. Verified all 30 same-width, same-seed pairs against their raw metadata and checked that the scratch budgets exactly equal their pruning lineage totals.
+- Phase 5 checks passed. The paired table includes validation scores, comparable parameter counts, checkpoint bytes, step budgets and ancestor-inclusive training times. It will gain held-out values without changing its pairings when final evaluation runs.
