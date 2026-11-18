@@ -1,0 +1,8 @@
+/runs/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+/site/node_modules/
+/site/dist/
+/site/public/data/

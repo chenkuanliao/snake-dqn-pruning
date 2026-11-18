@@ -1,0 +1,6 @@
+experiment: baseline
+arch: random
+train_seeds: [0, 1, 2, 3, 4]
+validation_seeds: [1000, 1049]
+heldout_seeds: [10000, 10099]
+timeout: 100
