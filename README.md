@@ -43,10 +43,39 @@ Run the fixed reference and scratch sweep, then prune the selected reference che
 
 ```bash
 PYTHONPATH=src python -m snake_rl.launch --config configs/reference.yaml --workers 14
-CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.evaluate --showcase --all
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.evaluate --showcase --run reference_64-32_s{0..4}
 CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python scripts/check_reference.py
 PYTHONPATH=src python -m snake_rl.launch --config configs/sweep.yaml --workers 14
 CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.prune --config configs/prune.yaml --workers 14
 PYTHONPATH=src python scripts/aggregate.py
 PYTHONPATH=src python scripts/figures.py --split validation --pruning
 ```
+
+## Final analysis
+
+Train the matched models, then evaluate the final learned policies after checkpoint selection. Run the latency benchmark when training has stopped and the machine is idle. Set `TIMING_CPU` to one available logical CPU.
+
+```bash
+PYTHONPATH=src python -m snake_rl.launch --config configs/matched.yaml --workers 14
+PYTHONPATH=src python scripts/aggregate.py
+mapfile -t final_runs < <(awk -F, '$2 ~ /^(reference|sweep|prune|prune_activation|matched)$/ && $16=="done" {print $1}' results/runs.csv)
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.evaluate --heldout --run "${final_runs[@]}"
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src taskset -c "${TIMING_CPU:?Select an idle logical CPU}" python -m snake_rl.latency
+PYTHONPATH=src python scripts/aggregate.py
+PYTHONPATH=src python scripts/figures.py --split heldout --pruning
+PYTHONPATH=src python scripts/analyze.py
+```
+
+## Local presentation
+
+Use Node.js 24. Export the verified results and replays, then build and serve the static site. Once built, the site uses only local assets and can run offline.
+
+```bash
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python scripts/export_site.py --record-missing
+npm ci --prefix site
+REQUIRE_EXPORTED_DATA=1 node --test site/tests/parity.test.js
+npm run build --prefix site
+npm run preview --prefix site
+```
+
+Backup WebM clips for head-to-head, training and pruning are in [site/public/media](site/public/media/).
