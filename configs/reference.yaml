@@ -1,0 +1,23 @@
+# Launcher axes expand to one run per architecture and seed.
+experiment: reference
+architectures: ["64-32"]
+train_seeds: [0, 1, 2, 3, 4]
+env_steps: 100000
+# A sequence means an explicit seed list. A mapping is an inclusive range.
+validation_seeds: {start: 1000, end: 1049}
+max_steps_without_food: 100
+food_reward: 1.0
+collision_reward: -1.0
+distance_shaping: 0.05
+eval_every: 20000
+buffer_size: 50000
+warmup_steps: 1000
+update_every: 4
+batch_size: 128
+target_sync_every: 1000
+gamma: 0.97
+lr: 0.0007
+epsilon_start: 1.0
+epsilon_end: 0.05
+epsilon_decay_steps: 80000
+log_every_updates: 100

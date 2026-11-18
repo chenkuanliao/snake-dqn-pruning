@@ -9,3 +9,4 @@
 ## Phase 2
 
 - Verified deterministic training weights, exact action budgets, checkpoint selection, seed separation, and interrupted-run recovery. A temporary two-run integration check exercised the launcher, replay recorder, held-out writer, and aggregation end to end.
+- The three pilot seeds cleared the validation gate at the first checkpoint. At the full pilot horizon, checkpoint scores varied with seed and step even after exploration reached its floor. At 100,000 steps the three values were tightly grouped. Locked the simulator and optimization settings for the five-seed reference and scratch sweep.
