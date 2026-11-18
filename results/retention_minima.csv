@@ -1,0 +1,5 @@
+experiment,route,smallest_passing_param_count,architectures,n_passing
+sweep,Scratch sweep,123,8,21
+matched,Scratch matched,355,16-8,3
+prune,Primary pruned,963,32-16,2
+prune_activation,Activation sensitivity,1827,48-24,1
