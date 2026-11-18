@@ -26,7 +26,17 @@ def _expand_grid(config: dict) -> list[dict]:
         raise ValueError("architectures must be a nonempty list")
     if not isinstance(seeds, list) or not seeds:
         raise ValueError("train_seeds must be a nonempty list")
+    budgets = shared.pop("step_budgets", None)
+    if budgets is not None and (
+        "env_steps" in shared or not isinstance(budgets, dict)
+        or set(budgets) != set(architectures)
+        or any(type(value) is not int or value < 1 for value in budgets.values())
+    ):
+        raise ValueError("step_budgets must give one positive budget per architecture and replace env_steps")
     jobs = [{**shared, "arch": arch, "train_seed": seed} for arch in architectures for seed in seeds]
+    if budgets is not None:
+        for job in jobs:
+            job["env_steps"] = budgets[job["arch"]]
     if "run_id" in shared and len(jobs) != 1:
         raise ValueError("run_id can only override the ID of a single run")
     return jobs

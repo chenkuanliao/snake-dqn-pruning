@@ -35,6 +35,7 @@ MATCHED_FIELDS = (
     "pruned_best_val_mean_score", "scratch_best_val_mean_score",
     "pruned_heldout_mean_score", "scratch_heldout_mean_score",
     "pruned_final_checkpoint_bytes", "scratch_final_checkpoint_bytes",
+    "pruned_train_wall_time_s", "scratch_train_wall_time_s",
 )
 
 
@@ -130,6 +131,58 @@ def summarize_architectures(runs: list[dict]):
         }
 
 
+def total_training_time(run: dict, by_id: dict[str, dict]) -> float:
+    lineage = [float(run["wall_time_s"])]
+    seen = {run["run_id"]}
+    while parent_id := run["parent_run_id"]:
+        parent = by_id.get(parent_id)
+        if parent_id in seen or parent is None or parent["status"] != "done":
+            raise ValueError(f"invalid completed ancestry for {run['run_id']}: {parent_id}")
+        if run["env_steps_total"] != run["env_steps_own"] + parent["env_steps_total"]:
+            raise ValueError(f"incorrect ancestor budget in {run['run_id']}")
+        lineage.append(float(parent["wall_time_s"]))
+        seen.add(parent_id)
+        run = parent
+    if run["env_steps_total"] != run["env_steps_own"]:
+        raise ValueError(f"incorrect root budget in {run['run_id']}")
+    return sum(lineage)
+
+
+def matched_pairs(runs: list[dict]):
+    by_id = {run["run_id"]: run for run in runs}
+    by_arch_and_seed = {}
+    for run in runs:
+        if run["status"] != "done" or run["experiment"] not in {"matched", "prune"}:
+            continue
+        key = run["experiment"], run["arch"], run["train_seed"]
+        if key in by_arch_and_seed:
+            raise ValueError(f"duplicate pairing candidate: {key}")
+        by_arch_and_seed[key] = run
+
+    for (experiment, arch, seed), scratch in sorted(by_arch_and_seed.items()):
+        if experiment != "matched":
+            continue
+        pruned = by_arch_and_seed.get(("prune", arch, seed))
+        if (
+            pruned is None or not pruned["parent_run_id"] or scratch["parent_run_id"] is not None
+            or scratch["env_steps_own"] != scratch["env_steps_total"]
+            or pruned["env_steps_total"] != scratch["env_steps_total"]
+            or pruned["param_count"] != scratch["param_count"]
+        ):
+            raise ValueError(f"{scratch['run_id']} has no same-width, same-budget pruning pair")
+        yield {
+            "arch": arch, "param_count": scratch["param_count"], "train_seed": seed,
+            "env_steps_total": scratch["env_steps_total"],
+            **{
+                f"{route}_{field}": run.get(field)
+                for route, run in (("pruned", pruned), ("scratch", scratch))
+                for field in ("run_id", "best_val_mean_score", "heldout_mean_score", "final_checkpoint_bytes")
+            },
+            "pruned_train_wall_time_s": total_training_time(pruned, by_id),
+            "scratch_train_wall_time_s": total_training_time(scratch, by_id),
+        }
+
+
 def aggregate(runs: Path, results: Path) -> None:
     run_rows = []
     prune_rows = []
@@ -149,7 +202,7 @@ def aggregate(runs: Path, results: Path) -> None:
     write_csv(results / "by_arch.csv", ARCH_FIELDS, summarize_architectures(run_rows))
     write_csv(results / "prune_curves.csv", PRUNE_FIELDS, prune_rows)
     # Pair rows require an explicit link between the pruned and scratch runs.
-    write_csv(results / "matched_pairs.csv", MATCHED_FIELDS, [])
+    write_csv(results / "matched_pairs.csv", MATCHED_FIELDS, matched_pairs(run_rows))
 
 
 def main() -> None:
