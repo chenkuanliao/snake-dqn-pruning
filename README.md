@@ -79,3 +79,12 @@ npm run preview --prefix site
 ```
 
 Backup WebM clips for head-to-head, training and pruning are in [site/public/media](site/public/media/).
+
+## Written report
+
+The standalone report is in [report/index.html](report/index.html). Regenerate it from the committed results or verify that all report assets match their source revision.
+
+```bash
+python scripts/build_report.py
+python scripts/build_report.py --check
+```

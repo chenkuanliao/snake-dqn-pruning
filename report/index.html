@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A five-seed Snake DQN study of scratch training, structured pruning and CPU inference.">
+  <title>How small can a Snake DQN be?</title>
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to report</a>
+<header class="hero" id="top">
+  <div class="wrap">
+    <p class="eyebrow">Research report · Reinforcement learning</p>
+    <p class="question">How small can a Snake DQN be?</p>
+    <h1>123 parameters, 8 hidden units, 31.172 held-out food per game</h1>
+    <p class="lead">The smallest policy to clear the retention line came from the scratch sweep. The smallest primary pruned policy to clear it had 963 parameters. Scratch averaged more food at 6 of the 6 matched sizes.</p>
+    <ul class="summary" aria-label="Key results">
+      <li><strong>32.966</strong><span>Reference food per game</span></li>
+      <li><strong>29.6694</strong><span>Held-out retention line</span></li>
+      <li><strong>6 of 6</strong><span>Matched means favor scratch</span></li>
+    </ul>
+  </div>
+</header>
+<div class="wrap layout">
+<nav aria-label="Report contents">
+  <p class="eyebrow">Contents</p>
+  <ol>
+    <li><a href="#question">Question</a></li><li><a href="#methods">Methods</a></li>
+    <li><a href="#retention">Retention</a></li><li><a href="#pruning">Pruning</a></li>
+    <li><a href="#matched">Matched budgets</a></li><li><a href="#deployment">CPU and footprint</a></li>
+    <li><a href="#failures">Failure lengths</a></li><li><a href="#limits">Limitations</a></li>
+    <li><a href="#references">References and data</a></li>
+  </ol>
+</nav>
+<main id="main" tabindex="-1">
+<section id="question">
+  <h2>How much capacity does the policy need?</h2>
+  <p>A controller that eats nearly as much food with fewer weights is easier to store and may be cheaper to run. Snake gives us a compact test of two ways to find such a controller. We train small dense networks directly and shrink a reference network by removing whole hidden units. We also compare the two routes at equal final widths and equal interaction budgets.</p>
+</section>
+<section id="methods">
+  <h2>A compact, reproducible control task</h2>
+  <h3>Simulator and observation</h3>
+  <p>Snake starts at length 3 near the center of a 20 × 20 grid, facing right. Coordinates increase rightward and downward. A seeded game generator selects food uniformly from free cells enumerated in row-major order. The 3 actions turn left, go straight or turn right relative to heading. Wall and body collisions end the game. Moving into the departing tail is legal. Eating grows the body and resets the starvation counter. Filling the board grants the last food and is recorded in the timeout category. Game length counts applied actions, including the terminal action.</p>
+  <p>The policy sees 11 binary float32 features in order. First come immediate danger left, straight and right. Then come food direction and current heading, each encoded left, right, up and down. The network applies fully connected layers with biases and hidden ReLUs, then emits one linear Q-value per action. Dense counts include both weights and biases.</p>
+  <h3>Learning reward and evaluation score</h3>
+  <p>The learning reward includes +1 for eating, −1 on collision and, on legal moves, 0.05 times the decrease in Manhattan distance to the current food. The reported score counts foods eaten per game. The uniform random baseline samples relative actions. Learned policies take the greedy argmax for evaluation.</p>
+  <p>Following the DQN approach of <a href="#mnih">Mnih et al.</a>, epsilon-greedy experience populates replay. The online network learns with Adam and smooth L1 loss against the reward plus discounted maximum target-network Q-value, with the bootstrap removed at termination. A periodically synchronized target network supplies those values.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="dqn-and-simulator-settings"><table><caption id="dqn-and-simulator-settings">DQN and simulator settings</caption><thead><tr><th scope="col">Setting</th><th scope="col">Reference and scratch</th><th scope="col">Per pruning cut</th></tr></thead><tbody>
+<tr><th scope="row">Interactions per run or cut</th><td>100000</td><td>15000</td></tr>
+<tr><th scope="row">Moves without food before timeout</th><td>100</td><td>100</td></tr>
+<tr><th scope="row">Food reward</th><td>1.0</td><td>1.0</td></tr>
+<tr><th scope="row">Collision reward</th><td>-1.0</td><td>-1.0</td></tr>
+<tr><th scope="row">Distance shaping coefficient</th><td>0.05</td><td>0.05</td></tr>
+<tr><th scope="row">Validation interval in interactions</th><td>20000</td><td>5000</td></tr>
+<tr><th scope="row">Replay capacity</th><td>50000</td><td>50000</td></tr>
+<tr><th scope="row">Replay warm-up in interactions</th><td>1000</td><td>1000</td></tr>
+<tr><th scope="row">Interactions per update</th><td>4</td><td>4</td></tr>
+<tr><th scope="row">Transitions per batch</th><td>128</td><td>128</td></tr>
+<tr><th scope="row">Interactions per target sync</th><td>1000</td><td>1000</td></tr>
+<tr><th scope="row">Discount factor</th><td>0.97</td><td>0.97</td></tr>
+<tr><th scope="row">Adam learning rate</th><td>0.0007</td><td>0.0003</td></tr>
+<tr><th scope="row">Initial epsilon</th><td>1.0</td><td>0.2</td></tr>
+<tr><th scope="row">Final epsilon</th><td>0.05</td><td>0.05</td></tr>
+<tr><th scope="row">Linear epsilon decay in interactions</th><td>80000</td><td>12000</td></tr>
+</tbody></table></div>
+  <h3>Checkpoint selection and evaluation splits</h3>
+  <p>Policy replicates use 5 seeds (0–4). Each candidate checkpoint plays the same validation games using 50 seeds (1000–1049). The highest validation mean selects the checkpoint per run or cut, with the earlier checkpoint breaking ties. The full interaction budget is charged even if selection chooses an earlier checkpoint. Final policies play 100 seeds (10000–10099) with no checkpoint selection on these games. Methods and exact seed lists are bundled in <a href="data/methods.json" download><code>methods.json</code></a>.</p>
+  <p>We first average games within each policy replicate, then average the replicate means. SD means sample standard deviation across replicates. The plotted intervals and table spreads describe seed variability.</p>
+</section>
+<section id="retention">
+  <h2>The scratch sweep found the smallest qualifier</h2>
+  <p>The retention criterion is 90% of the reference mean. The validation diagnostic used its own line of 31.0356 food per game. For final reporting, the held-out reference score of 32.966 ± 2.758 sets the held-out line at 29.6694. This line describes group-mean retention and carries no statistical guarantee. The uniform random baseline averaged 0.126 ± 0.022 food per game.</p>
+  <p>The sweep trained 30 architectures from random initialization. It tested single layers and all ordered pairs of widths 4, 8, 16, 32, 64. The reference widths 64-32 also occur in the sweep as a reproducibility check. The 123-parameter model scored 31.172 ± 4.508. The highest mean in the tested sweep was 34.616 ± 1.537 at widths 32-32.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="smallest-qualifying-model-by-route"><table><caption id="smallest-qualifying-model-by-route">Smallest qualifying model by route</caption><thead><tr><th scope="col">Route</th><th scope="col">Hidden widths</th><th scope="col">Parameters</th><th scope="col">Food per game ± SD</th><th scope="col">Qualifying widths</th></tr></thead><tbody>
+<tr><th scope="row">Scratch sweep</th><td>8</td><td>123</td><td>31.172 ± 4.508</td><td>21</td></tr>
+<tr><th scope="row">Scratch matched</th><td>16-8</td><td>355</td><td>32.094 ± 1.396</td><td>3</td></tr>
+<tr><th scope="row">Primary pruned</th><td>32-16</td><td>963</td><td>31.650 ± 1.815</td><td>2</td></tr>
+<tr><th scope="row">Activation sensitivity</th><td>48-24</td><td>1,827</td><td>32.272 ± 0.725</td><td>1</td></tr>
+</tbody></table></div>
+  <figure><a href="figures/sweep_heldout.png" aria-label="Open full-size chart. Scatter plot of held-out food per game against dense parameter count. The 123-parameter point clears the retention line."><img src="figures/sweep_heldout.png" width="1800" height="900" alt="Scatter plot of held-out food per game against dense parameter count. The 123-parameter point clears the retention line." loading="lazy"></a><figcaption>Scratch sweep scores by dense parameter count. Markers distinguish hidden depth and bars show seed SD. The retention table identifies the smallest passing architecture. Data from <a href="data/sweep_heldout.csv" download><code>sweep_heldout.csv</code></a>, <a href="data/retention.csv" download><code>retention.csv</code></a>, <a href="data/retention_minima.csv" download><code>retention_minima.csv</code></a>.</figcaption></figure>
+  <details><summary>All scratch sweep scores</summary><div class="table-wrap" role="region" tabindex="0" aria-labelledby="held-out-scratch-sweep-by-width"><table><caption id="held-out-scratch-sweep-by-width">Held-out scratch sweep by width</caption><thead><tr><th scope="col">Hidden widths</th><th scope="col">Parameters</th><th scope="col">Food per game ± SD</th><th scope="col">Retention</th></tr></thead><tbody>
+<tr><th scope="row">4</th><td>63</td><td>16.202 ± 4.421</td><td>Below line</td></tr>
+<tr><th scope="row">8</th><td>123</td><td>31.172 ± 4.508</td><td>Meets line</td></tr>
+<tr><th scope="row">16</th><td>243</td><td>31.370 ± 2.230</td><td>Meets line</td></tr>
+<tr><th scope="row">32</th><td>483</td><td>32.138 ± 2.019</td><td>Meets line</td></tr>
+<tr><th scope="row">64</th><td>963</td><td>33.982 ± 2.235</td><td>Meets line</td></tr>
+<tr><th scope="row">4-4</th><td>83</td><td>5.626 ± 8.126</td><td>Below line</td></tr>
+<tr><th scope="row">4-8</th><td>115</td><td>16.328 ± 11.461</td><td>Below line</td></tr>
+<tr><th scope="row">8-4</th><td>147</td><td>19.794 ± 12.151</td><td>Below line</td></tr>
+<tr><th scope="row">4-16</th><td>179</td><td>16.574 ± 9.088</td><td>Below line</td></tr>
+<tr><th scope="row">8-8</th><td>195</td><td>28.548 ± 4.407</td><td>Below line</td></tr>
+<tr><th scope="row">16-4</th><td>275</td><td>29.582 ± 2.092</td><td>Below line</td></tr>
+<tr><th scope="row">8-16</th><td>291</td><td>31.316 ± 1.863</td><td>Meets line</td></tr>
+<tr><th scope="row">4-32</th><td>307</td><td>23.472 ± 2.898</td><td>Below line</td></tr>
+<tr><th scope="row">16-8</th><td>355</td><td>31.536 ± 1.421</td><td>Meets line</td></tr>
+<tr><th scope="row">8-32</th><td>483</td><td>30.052 ± 2.336</td><td>Meets line</td></tr>
+<tr><th scope="row">16-16</th><td>515</td><td>32.954 ± 1.517</td><td>Meets line</td></tr>
+<tr><th scope="row">32-4</th><td>531</td><td>32.058 ± 1.342</td><td>Meets line</td></tr>
+<tr><th scope="row">4-64</th><td>563</td><td>20.616 ± 5.019</td><td>Below line</td></tr>
+<tr><th scope="row">32-8</th><td>675</td><td>33.096 ± 2.972</td><td>Meets line</td></tr>
+<tr><th scope="row">16-32</th><td>835</td><td>33.442 ± 2.871</td><td>Meets line</td></tr>
+<tr><th scope="row">8-64</th><td>867</td><td>33.918 ± 2.578</td><td>Meets line</td></tr>
+<tr><th scope="row">32-16</th><td>963</td><td>33.044 ± 1.671</td><td>Meets line</td></tr>
+<tr><th scope="row">64-4</th><td>1,043</td><td>31.226 ± 2.124</td><td>Meets line</td></tr>
+<tr><th scope="row">64-8</th><td>1,315</td><td>33.208 ± 2.048</td><td>Meets line</td></tr>
+<tr><th scope="row">16-64</th><td>1,475</td><td>33.072 ± 1.687</td><td>Meets line</td></tr>
+<tr><th scope="row">32-32</th><td>1,539</td><td>34.616 ± 1.537</td><td>Meets line</td></tr>
+<tr><th scope="row">64-16</th><td>1,859</td><td>32.460 ± 2.176</td><td>Meets line</td></tr>
+<tr><th scope="row">32-64</th><td>2,691</td><td>33.980 ± 2.440</td><td>Meets line</td></tr>
+<tr><th scope="row">64-32</th><td>2,947</td><td>32.966 ± 2.758</td><td>Meets line</td></tr>
+<tr><th scope="row">64-64</th><td>5,123</td><td>31.220 ± 3.336</td><td>Meets line</td></tr>
+</tbody></table></div></details>
+</section>
+<section id="pruning">
+  <h2>Fine-tuning recovered much of the early loss</h2>
+  <p>Each stage starts from the selected dense parent checkpoint. The primary rule ranks hidden units in each current layer by the sum of absolute outgoing weights. Ties favor the lower original index. Removing a unit removes its incoming and outgoing connections and its bias. The remaining units stay in original order and form a smaller dense network. The successive target widths are 48-24, 32-16, 16-8, 8-4, 4-2, 2-1. Each stage gets fresh replay, a fresh optimizer and a deterministic training substream.</p>
+  <p>The first-cut ranking pilot uses mean post-ReLU activation over decisions in greedy validation rollouts. It reuses the same initial reference policy, seed and fine-tuning budget as the outgoing-weight cut. The activation rule lost more validation score immediately after cutting, and both rules recovered after tuning. Their held-out scores were close at this width. The table shows the sensitivity result separately from the main pruning chain.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="validation-before-and-after-tuning-and-final-held-out-score"><table><caption id="validation-before-and-after-tuning-and-final-held-out-score">Validation before and after tuning and final held-out score</caption><thead><tr><th scope="col">Route and widths</th><th scope="col">Cut</th><th scope="col">Parameters</th><th scope="col">Total steps</th><th scope="col">Before tuning ± SD</th><th scope="col">After tuning ± SD</th><th scope="col">Held-out ± SD</th><th scope="col">Held-out retention</th><th scope="col">Decision</th></tr></thead><tbody>
+<tr><th scope="row">Primary pruned · 48-24</th><td>1</td><td>1,827</td><td>115,000</td><td>23.412 ± 10.679</td><td>34.800 ± 2.673</td><td>32.210 ± 2.077</td><td>97.71%</td><td>Meets line</td></tr>
+<tr><th scope="row">Primary pruned · 32-16</th><td>2</td><td>963</td><td>130,000</td><td>7.076 ± 11.355</td><td>33.200 ± 2.385</td><td>31.650 ± 1.815</td><td>96.01%</td><td>Meets line</td></tr>
+<tr><th scope="row">Primary pruned · 16-8</th><td>3</td><td>355</td><td>145,000</td><td>0.640 ± 0.623</td><td>29.944 ± 5.220</td><td>28.754 ± 4.009</td><td>87.22%</td><td>Below line</td></tr>
+<tr><th scope="row">Primary pruned · 8-4</th><td>4</td><td>147</td><td>160,000</td><td>0.228 ± 0.369</td><td>16.456 ± 7.904</td><td>16.152 ± 6.521</td><td>49.00%</td><td>Below line</td></tr>
+<tr><th scope="row">Primary pruned · 4-2</th><td>5</td><td>67</td><td>175,000</td><td>0.244 ± 0.295</td><td>1.804 ± 0.786</td><td>1.984 ± 0.917</td><td>6.02%</td><td>Below line</td></tr>
+<tr><th scope="row">Primary pruned · 2-1</th><td>6</td><td>33</td><td>190,000</td><td>0.024 ± 0.009</td><td>0.204 ± 0.128</td><td>0.176 ± 0.205</td><td>0.53%</td><td>Below line</td></tr>
+<tr><th scope="row">Activation sensitivity · 48-24</th><td>1</td><td>1,827</td><td>115,000</td><td>11.416 ± 13.202</td><td>33.576 ± 3.267</td><td>32.272 ± 0.725</td><td>97.89%</td><td>Meets line</td></tr>
+</tbody></table></div>
+  <figure><a href="figures/prune_heldout.png" aria-label="Open full-size chart. Validation before and after tuning and final held-out scores for the six primary cuts and the single activation cut."><img src="figures/prune_heldout.png" width="1600" height="960" alt="Validation before and after tuning and final held-out scores for the six primary cuts and the single activation cut." loading="lazy"></a><figcaption>Top panels show validation before and after fine-tuning. Bottom panels show held-out scores with the held-out reference and retention lines. The activation panel covers the first cut only. Data from <a href="data/prune_validation.csv" download><code>prune_validation.csv</code></a>, <a href="data/prune_heldout.csv" download><code>prune_heldout.csv</code></a>.</figcaption></figure>
+</section>
+<section id="matched">
+  <h2>Comparing the routes at equal widths and budgets</h2>
+  <p>Each scratch model starts from random weights using the reference optimization and exploration settings. Its interaction budget equals the 100,000 reference steps plus 15,000 per cut along the pruned model’s ancestry. Policies are paired by final widths and training seed. We subtract scratch from pruning within each pair before computing the mean and SD.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="matched-held-out-food-per-game-and-paired-differences"><table><caption id="matched-held-out-food-per-game-and-paired-differences">Matched held-out food per game and paired differences</caption><thead><tr><th scope="col">Hidden widths</th><th scope="col">Parameters</th><th scope="col">Steps per route</th><th scope="col">Pruned ± SD</th><th scope="col">Scratch ± SD</th><th scope="col">Pruned minus scratch ± paired SD</th></tr></thead><tbody>
+<tr><th scope="row">2-1</th><td>33</td><td>190,000</td><td>0.176 ± 0.205</td><td>2.572 ± 4.627</td><td>−2.396 ± 4.448</td></tr>
+<tr><th scope="row">4-2</th><td>67</td><td>175,000</td><td>1.984 ± 0.917</td><td>4.594 ± 2.446</td><td>−2.610 ± 2.269</td></tr>
+<tr><th scope="row">8-4</th><td>147</td><td>160,000</td><td>16.152 ± 6.521</td><td>22.416 ± 10.160</td><td>−6.264 ± 11.959</td></tr>
+<tr><th scope="row">16-8</th><td>355</td><td>145,000</td><td>28.754 ± 4.009</td><td>32.094 ± 1.396</td><td>−3.340 ± 3.679</td></tr>
+<tr><th scope="row">32-16</th><td>963</td><td>130,000</td><td>31.650 ± 1.815</td><td>33.156 ± 1.469</td><td>−1.506 ± 3.007</td></tr>
+<tr><th scope="row">48-24</th><td>1,827</td><td>115,000</td><td>32.210 ± 2.077</td><td>32.956 ± 1.962</td><td>−0.746 ± 2.903</td></tr>
+</tbody></table></div>
+  <p>The largest mean gap occurs at 8-4, where the paired difference is −6.264 ± 11.959 food per game. Seed-level differences can go in either direction. The six group means describe the tested routes. The design leaves the causal effect of pruning alone unresolved.</p>
+  <figure><a href="figures/matched.png" aria-label="Open full-size chart. Three panels show route scores, paired score differences and paired time differences across all six equal-parameter, equal-step comparisons."><img src="figures/matched.png" width="1280" height="1280" alt="Three panels show route scores, paired score differences and paired time differences across all six equal-parameter, equal-step comparisons." loading="lazy"></a><figcaption>The lower panels use pruning minus scratch. Error bars on differences use the spread after pairing. Pruned training times include all ancestors. Data from <a href="data/matched_summary.csv" download><code>matched_summary.csv</code></a>, <a href="data/matched_pairs.csv" download><code>matched_pairs.csv</code></a>.</figcaption></figure>
+  <details><summary>All matched training times</summary><div class="table-wrap" role="region" tabindex="0" aria-labelledby="matched-training-wall-time-in-seconds"><table><caption id="matched-training-wall-time-in-seconds">Matched training wall time in seconds</caption><thead><tr><th scope="col">Hidden widths</th><th scope="col">Pruned with ancestors ± SD</th><th scope="col">Scratch ± SD</th><th scope="col">Pruned minus scratch ± paired SD</th></tr></thead><tbody>
+<tr><th scope="row">2-1</th><td>35.30 ± 0.71</td><td>45.64 ± 7.53</td><td>−10.34 ± 7.99</td></tr>
+<tr><th scope="row">4-2</th><td>32.94 ± 0.71</td><td>51.57 ± 0.76</td><td>−18.63 ± 1.40</td></tr>
+<tr><th scope="row">8-4</th><td>30.57 ± 0.66</td><td>48.10 ± 2.18</td><td>−17.53 ± 1.71</td></tr>
+<tr><th scope="row">16-8</th><td>28.14 ± 0.64</td><td>45.03 ± 1.46</td><td>−16.89 ± 1.96</td></tr>
+<tr><th scope="row">32-16</th><td>25.60 ± 0.59</td><td>39.98 ± 1.44</td><td>−14.38 ± 1.74</td></tr>
+<tr><th scope="row">48-24</th><td>22.95 ± 0.61</td><td>35.46 ± 1.92</td><td>−12.51 ± 1.96</td></tr>
+</tbody></table></div></details>
+</section>
+<section id="deployment">
+  <h2>Parameter counts and measured cost tell different stories</h2>
+  <p>These profiles show the reference and the smallest qualifying policies from the scratch sweep and primary pruning. Survival averages applied actions per game, which can include time spent without eating. Serialized checkpoint bytes measure the stored artifact, including its container overhead. Training totals sum elapsed training stages. The paired time differences favor pruning in these runs, but differing job contention limits what they tell us about training speed.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="survival-serialized-checkpoint-size-and-training-cost"><table><caption id="survival-serialized-checkpoint-size-and-training-cost">Survival, serialized checkpoint size and training cost</caption><thead><tr><th scope="col">Route and widths</th><th scope="col">Steps with ancestors</th><th scope="col">Applied actions per game ± SD</th><th scope="col">Checkpoint bytes ± SD</th><th scope="col">Stage seconds ± SD</th><th scope="col">Total seconds ± SD</th></tr></thead><tbody>
+<tr><th scope="row">Random baseline · random</th><td>0</td><td>62.30 ± 3.93</td><td>Unavailable</td><td>Unavailable</td><td>Unavailable</td></tr>
+<tr><th scope="row">Reference · 64-32</th><td>100,000</td><td>502.16 ± 50.69</td><td>14,907.4 ± 5.4</td><td>18.91 ± 0.22</td><td>18.91 ± 0.22</td></tr>
+<tr><th scope="row">Scratch sweep · 8</th><td>100,000</td><td>570.02 ± 58.33</td><td>2,941.0 ± 4.5</td><td>25.12 ± 0.51</td><td>25.12 ± 0.51</td></tr>
+<tr><th scope="row">Primary pruned · 32-16</th><td>130,000</td><td>479.63 ± 36.06</td><td>6,964.2 ± 6.6</td><td>2.65 ± 0.05</td><td>25.60 ± 0.59</td></tr>
+</tbody></table></div>
+  <p>The CPU benchmark times one fixed float32 state per checkpoint with 1,000 warm-up calls and 10,000 timed calls per backend. It uses 1 thread per backend and pins the process to 1 logical CPU. Both backends are prepared before timing. The reported values average each policy’s median and 95th percentile across seeds. Times include ordinary forward-call overhead and exclude the simulator and observation encoding.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="single-state-cpu-forward-pass-in-microseconds"><table><caption id="single-state-cpu-forward-pass-in-microseconds">Single-state CPU forward pass in microseconds</caption><thead><tr><th scope="col">Route and widths</th><th scope="col">PyTorch median ± SD</th><th scope="col">PyTorch p95 ± SD</th><th scope="col">NumPy median ± SD</th><th scope="col">NumPy p95 ± SD</th></tr></thead><tbody>
+<tr><th scope="row">Reference · 64-32</th><td>13.494 ± 0.048</td><td>16.512 ± 1.247</td><td>3.970 ± 0.008</td><td>4.174 ± 0.176</td></tr>
+<tr><th scope="row">Scratch sweep · 8</th><td>8.614 ± 0.064</td><td>8.819 ± 0.082</td><td>2.294 ± 0.007</td><td>2.363 ± 0.005</td></tr>
+<tr><th scope="row">Primary pruned · 32-16</th><td>13.302 ± 0.079</td><td>13.949 ± 0.163</td><td>3.826 ± 0.047</td><td>3.941 ± 0.065</td></tr>
+</tbody></table></div>
+  <figure><a href="figures/latency.png" aria-label="Open full-size chart. Four panels show PyTorch and NumPy median and p95 CPU forward times against parameter count by experiment route."><img src="figures/latency.png" width="1600" height="960" alt="Four panels show PyTorch and NumPy median and p95 CPU forward times against parameter count by experiment route." loading="lazy"></a><figcaption>Single-state inference on CPU. Bars are seed SDs of per-policy timing percentiles. The smallest passing primary cut remains near the reference in median latency, while the smaller single-layer scratch policy has lower measured medians in both backends. Data from <a href="data/latency_summary.csv" download><code>latency_summary.csv</code></a>.</figcaption></figure>
+  <details><summary>Survival, size and training cost for all models</summary><div class="table-wrap" role="region" tabindex="0" aria-labelledby="survival-and-cost-for-all-routes"><table><caption id="survival-and-cost-for-all-routes">Survival and cost for all routes</caption><thead><tr><th scope="col">Route and widths</th><th scope="col">Steps with ancestors</th><th scope="col">Applied actions per game ± SD</th><th scope="col">Checkpoint bytes ± SD</th><th scope="col">Stage seconds ± SD</th><th scope="col">Total seconds ± SD</th></tr></thead><tbody>
+<tr><th scope="row">Random baseline · random</th><td>0</td><td>62.30 ± 3.93</td><td>Unavailable</td><td>Unavailable</td><td>Unavailable</td></tr>
+<tr><th scope="row">Reference · 64-32</th><td>100,000</td><td>502.16 ± 50.69</td><td>14,907.4 ± 5.4</td><td>18.91 ± 0.22</td><td>18.91 ± 0.22</td></tr>
+<tr><th scope="row">Scratch sweep · 4</th><td>100,000</td><td>464.36 ± 110.31</td><td>2,687.0 ± 5.5</td><td>24.85 ± 1.31</td><td>24.85 ± 1.31</td></tr>
+<tr><th scope="row">Scratch sweep · 8</th><td>100,000</td><td>570.02 ± 58.33</td><td>2,941.0 ± 4.5</td><td>25.12 ± 0.51</td><td>25.12 ± 0.51</td></tr>
+<tr><th scope="row">Scratch sweep · 16</th><td>100,000</td><td>470.67 ± 41.25</td><td>3,519.0 ± 5.5</td><td>25.73 ± 0.55</td><td>25.73 ± 0.55</td></tr>
+<tr><th scope="row">Scratch sweep · 32</th><td>100,000</td><td>486.89 ± 41.60</td><td>4,475.0 ± 0.0</td><td>25.66 ± 1.27</td><td>25.66 ± 1.27</td></tr>
+<tr><th scope="row">Scratch sweep · 64</th><td>100,000</td><td>515.29 ± 43.62</td><td>6,397.0 ± 4.5</td><td>26.46 ± 0.61</td><td>26.46 ± 0.61</td></tr>
+<tr><th scope="row">Scratch sweep · 4-4</th><td>100,000</td><td>191.51 ± 150.08</td><td>3,325.8 ± 6.6</td><td>28.64 ± 0.86</td><td>28.64 ± 0.86</td></tr>
+<tr><th scope="row">Scratch sweep · 4-8</th><td>100,000</td><td>353.27 ± 114.87</td><td>3,456.2 ± 6.6</td><td>29.23 ± 1.35</td><td>29.23 ± 1.35</td></tr>
+<tr><th scope="row">Scratch sweep · 4-16</th><td>100,000</td><td>343.63 ± 135.89</td><td>3,773.8 ± 6.6</td><td>28.78 ± 0.82</td><td>28.78 ± 0.82</td></tr>
+<tr><th scope="row">Scratch sweep · 4-32</th><td>100,000</td><td>404.72 ± 77.22</td><td>4,283.4 ± 5.4</td><td>28.99 ± 0.96</td><td>28.99 ± 0.96</td></tr>
+<tr><th scope="row">Scratch sweep · 4-64</th><td>100,000</td><td>366.11 ± 125.35</td><td>5,309.8 ± 6.6</td><td>29.90 ± 0.99</td><td>29.90 ± 0.99</td></tr>
+<tr><th scope="row">Scratch sweep · 8-4</th><td>100,000</td><td>348.44 ± 153.22</td><td>3,579.4 ± 5.4</td><td>28.46 ± 1.26</td><td>28.46 ± 1.26</td></tr>
+<tr><th scope="row">Scratch sweep · 8-8</th><td>100,000</td><td>446.11 ± 49.08</td><td>3,773.8 ± 6.6</td><td>28.70 ± 1.76</td><td>28.70 ± 1.76</td></tr>
+<tr><th scope="row">Scratch sweep · 8-16</th><td>100,000</td><td>476.42 ± 36.62</td><td>4,224.2 ± 6.6</td><td>30.08 ± 1.51</td><td>30.08 ± 1.51</td></tr>
+<tr><th scope="row">Scratch sweep · 8-32</th><td>100,000</td><td>455.61 ± 45.88</td><td>4,985.0 ± 0.0</td><td>29.58 ± 1.59</td><td>29.58 ± 1.59</td></tr>
+<tr><th scope="row">Scratch sweep · 8-64</th><td>100,000</td><td>529.72 ± 42.87</td><td>6,525.8 ± 6.6</td><td>31.23 ± 0.68</td><td>31.23 ± 0.68</td></tr>
+<tr><th scope="row">Scratch sweep · 16-4</th><td>100,000</td><td>455.84 ± 24.78</td><td>4,155.4 ± 5.4</td><td>29.71 ± 0.76</td><td>29.71 ± 0.76</td></tr>
+<tr><th scope="row">Scratch sweep · 16-8</th><td>100,000</td><td>475.99 ± 34.72</td><td>4,475.4 ± 5.4</td><td>31.29 ± 1.83</td><td>31.29 ± 1.83</td></tr>
+<tr><th scope="row">Scratch sweep · 16-16</th><td>100,000</td><td>509.10 ± 39.32</td><td>5,179.4 ± 5.4</td><td>34.81 ± 0.87</td><td>34.81 ± 0.87</td></tr>
+<tr><th scope="row">Scratch sweep · 16-32</th><td>100,000</td><td>513.99 ± 54.70</td><td>6,459.4 ± 5.4</td><td>34.01 ± 1.23</td><td>34.01 ± 1.23</td></tr>
+<tr><th scope="row">Scratch sweep · 16-64</th><td>100,000</td><td>508.17 ± 34.51</td><td>9,019.4 ± 5.4</td><td>33.39 ± 2.06</td><td>33.39 ± 2.06</td></tr>
+<tr><th scope="row">Scratch sweep · 32-4</th><td>100,000</td><td>489.16 ± 35.01</td><td>5,181.8 ± 6.6</td><td>30.20 ± 0.42</td><td>30.20 ± 0.42</td></tr>
+<tr><th scope="row">Scratch sweep · 32-8</th><td>100,000</td><td>506.58 ± 59.08</td><td>5,753.0 ± 0.0</td><td>31.32 ± 0.49</td><td>31.32 ± 0.49</td></tr>
+<tr><th scope="row">Scratch sweep · 32-16</th><td>100,000</td><td>502.36 ± 31.22</td><td>6,969.0 ± 0.0</td><td>31.54 ± 0.85</td><td>31.54 ± 0.85</td></tr>
+<tr><th scope="row">Scratch sweep · 32-32</th><td>100,000</td><td>529.79 ± 27.91</td><td>9,273.0 ± 0.0</td><td>31.39 ± 0.63</td><td>31.39 ± 0.63</td></tr>
+<tr><th scope="row">Scratch sweep · 32-64</th><td>100,000</td><td>521.84 ± 53.38</td><td>13,883.4 ± 5.4</td><td>32.51 ± 0.58</td><td>32.51 ± 0.58</td></tr>
+<tr><th scope="row">Scratch sweep · 64-4</th><td>100,000</td><td>462.90 ± 31.41</td><td>7,229.8 ± 6.6</td><td>30.61 ± 2.54</td><td>30.61 ± 2.54</td></tr>
+<tr><th scope="row">Scratch sweep · 64-8</th><td>100,000</td><td>500.65 ± 37.13</td><td>8,315.4 ± 5.4</td><td>31.24 ± 0.99</td><td>31.24 ± 0.99</td></tr>
+<tr><th scope="row">Scratch sweep · 64-16</th><td>100,000</td><td>482.83 ± 39.03</td><td>10,555.4 ± 5.4</td><td>31.66 ± 2.38</td><td>31.66 ± 2.38</td></tr>
+<tr><th scope="row">Scratch sweep · 64-32</th><td>100,000</td><td>502.16 ± 50.69</td><td>14,907.4 ± 5.4</td><td>26.54 ± 3.33</td><td>26.54 ± 3.33</td></tr>
+<tr><th scope="row">Scratch sweep · 64-64</th><td>100,000</td><td>467.93 ± 57.59</td><td>23,609.0 ± 0.0</td><td>25.51 ± 1.80</td><td>25.51 ± 1.80</td></tr>
+<tr><th scope="row">Scratch matched · 48-24</th><td>115,000</td><td>499.58 ± 42.34</td><td>10,363.4 ± 5.4</td><td>35.46 ± 1.92</td><td>35.46 ± 1.92</td></tr>
+<tr><th scope="row">Scratch matched · 32-16</th><td>130,000</td><td>502.44 ± 31.08</td><td>6,971.4 ± 5.4</td><td>39.98 ± 1.44</td><td>39.98 ± 1.44</td></tr>
+<tr><th scope="row">Scratch matched · 16-8</th><td>145,000</td><td>488.59 ± 29.06</td><td>4,477.8 ± 6.6</td><td>45.03 ± 1.46</td><td>45.03 ± 1.46</td></tr>
+<tr><th scope="row">Scratch matched · 8-4</th><td>160,000</td><td>388.53 ± 117.54</td><td>3,584.2 ± 6.6</td><td>48.10 ± 2.18</td><td>48.10 ± 2.18</td></tr>
+<tr><th scope="row">Scratch matched · 4-2</th><td>175,000</td><td>135.56 ± 56.00</td><td>3,264.2 ± 6.6</td><td>51.57 ± 0.76</td><td>51.57 ± 0.76</td></tr>
+<tr><th scope="row">Scratch matched · 2-1</th><td>190,000</td><td>187.89 ± 188.86</td><td>3,202.6 ± 5.4</td><td>45.64 ± 7.53</td><td>45.64 ± 7.53</td></tr>
+<tr><th scope="row">Primary pruned · 48-24</th><td>115,000</td><td>492.63 ± 38.04</td><td>10,356.2 ± 6.6</td><td>4.04 ± 0.62</td><td>22.95 ± 0.61</td></tr>
+<tr><th scope="row">Primary pruned · 32-16</th><td>130,000</td><td>479.63 ± 36.06</td><td>6,964.2 ± 6.6</td><td>2.65 ± 0.05</td><td>25.60 ± 0.59</td></tr>
+<tr><th scope="row">Primary pruned · 16-8</th><td>145,000</td><td>437.39 ± 56.97</td><td>4,473.0 ± 0.0</td><td>2.54 ± 0.07</td><td>28.14 ± 0.64</td></tr>
+<tr><th scope="row">Primary pruned · 8-4</th><td>160,000</td><td>329.75 ± 130.61</td><td>3,577.0 ± 0.0</td><td>2.43 ± 0.04</td><td>30.57 ± 0.66</td></tr>
+<tr><th scope="row">Primary pruned · 4-2</th><td>175,000</td><td>119.57 ± 39.68</td><td>3,257.0 ± 0.0</td><td>2.38 ± 0.07</td><td>32.94 ± 0.71</td></tr>
+<tr><th scope="row">Primary pruned · 2-1</th><td>190,000</td><td>98.37 ± 5.72</td><td>3,185.8 ± 6.6</td><td>2.36 ± 0.02</td><td>35.30 ± 0.71</td></tr>
+<tr><th scope="row">Activation sensitivity · 48-24</th><td>115,000</td><td>489.95 ± 23.78</td><td>10,358.6 ± 5.4</td><td>3.00 ± 0.02</td><td>21.91 ± 0.22</td></tr>
+</tbody></table></div></details>
+  <details><summary>CPU latency for all learned models</summary><div class="table-wrap" role="region" tabindex="0" aria-labelledby="forward-pass-in-microseconds-for-all-learned-policies"><table><caption id="forward-pass-in-microseconds-for-all-learned-policies">Forward pass in microseconds for all learned policies</caption><thead><tr><th scope="col">Route and widths</th><th scope="col">PyTorch median ± SD</th><th scope="col">PyTorch p95 ± SD</th><th scope="col">NumPy median ± SD</th><th scope="col">NumPy p95 ± SD</th></tr></thead><tbody>
+<tr><th scope="row">Reference · 64-32</th><td>13.494 ± 0.048</td><td>16.512 ± 1.247</td><td>3.970 ± 0.008</td><td>4.174 ± 0.176</td></tr>
+<tr><th scope="row">Scratch sweep · 4</th><td>8.500 ± 0.026</td><td>8.696 ± 0.064</td><td>2.284 ± 0.010</td><td>2.357 ± 0.017</td></tr>
+<tr><th scope="row">Scratch sweep · 8</th><td>8.614 ± 0.064</td><td>8.819 ± 0.082</td><td>2.294 ± 0.007</td><td>2.363 ± 0.005</td></tr>
+<tr><th scope="row">Scratch sweep · 16</th><td>8.674 ± 0.030</td><td>11.148 ± 1.591</td><td>2.336 ± 0.008</td><td>2.419 ± 0.009</td></tr>
+<tr><th scope="row">Scratch sweep · 32</th><td>8.781 ± 0.025</td><td>10.896 ± 2.700</td><td>2.400 ± 0.009</td><td>2.477 ± 0.011</td></tr>
+<tr><th scope="row">Scratch sweep · 64</th><td>8.632 ± 0.066</td><td>8.837 ± 0.107</td><td>2.429 ± 0.005</td><td>2.507 ± 0.013</td></tr>
+<tr><th scope="row">Scratch sweep · 4-4</th><td>13.003 ± 0.027</td><td>13.664 ± 0.186</td><td>3.705 ± 0.018</td><td>3.805 ± 0.013</td></tr>
+<tr><th scope="row">Scratch sweep · 4-8</th><td>13.149 ± 0.030</td><td>13.839 ± 0.177</td><td>3.727 ± 0.007</td><td>3.827 ± 0.007</td></tr>
+<tr><th scope="row">Scratch sweep · 4-16</th><td>13.260 ± 0.130</td><td>13.959 ± 0.298</td><td>3.739 ± 0.037</td><td>3.841 ± 0.038</td></tr>
+<tr><th scope="row">Scratch sweep · 4-32</th><td>13.281 ± 0.068</td><td>14.762 ± 1.438</td><td>3.717 ± 0.025</td><td>3.832 ± 0.031</td></tr>
+<tr><th scope="row">Scratch sweep · 4-64</th><td>13.213 ± 0.111</td><td>15.102 ± 1.345</td><td>3.765 ± 0.019</td><td>3.875 ± 0.041</td></tr>
+<tr><th scope="row">Scratch sweep · 8-4</th><td>13.184 ± 0.100</td><td>15.566 ± 3.001</td><td>3.766 ± 0.038</td><td>3.913 ± 0.081</td></tr>
+<tr><th scope="row">Scratch sweep · 8-8</th><td>13.129 ± 0.083</td><td>13.629 ± 0.177</td><td>3.727 ± 0.020</td><td>3.830 ± 0.022</td></tr>
+<tr><th scope="row">Scratch sweep · 8-16</th><td>13.227 ± 0.008</td><td>14.010 ± 0.152</td><td>3.731 ± 0.011</td><td>3.833 ± 0.013</td></tr>
+<tr><th scope="row">Scratch sweep · 8-32</th><td>13.371 ± 0.065</td><td>14.325 ± 0.301</td><td>3.749 ± 0.015</td><td>3.849 ± 0.015</td></tr>
+<tr><th scope="row">Scratch sweep · 8-64</th><td>13.267 ± 0.023</td><td>14.103 ± 0.575</td><td>3.786 ± 0.021</td><td>3.893 ± 0.021</td></tr>
+<tr><th scope="row">Scratch sweep · 16-4</th><td>13.211 ± 0.081</td><td>14.469 ± 0.543</td><td>3.731 ± 0.021</td><td>3.834 ± 0.021</td></tr>
+<tr><th scope="row">Scratch sweep · 16-8</th><td>13.289 ± 0.038</td><td>15.260 ± 0.434</td><td>3.775 ± 0.048</td><td>3.908 ± 0.091</td></tr>
+<tr><th scope="row">Scratch sweep · 16-16</th><td>13.167 ± 0.103</td><td>15.153 ± 1.541</td><td>3.783 ± 0.017</td><td>3.895 ± 0.018</td></tr>
+<tr><th scope="row">Scratch sweep · 16-32</th><td>13.452 ± 0.134</td><td>14.577 ± 0.463</td><td>3.819 ± 0.022</td><td>4.334 ± 0.911</td></tr>
+<tr><th scope="row">Scratch sweep · 16-64</th><td>13.325 ± 0.039</td><td>15.283 ± 0.691</td><td>3.883 ± 0.013</td><td>3.996 ± 0.013</td></tr>
+<tr><th scope="row">Scratch sweep · 32-4</th><td>13.339 ± 0.208</td><td>17.155 ± 2.182</td><td>3.801 ± 0.023</td><td>4.847 ± 1.292</td></tr>
+<tr><th scope="row">Scratch sweep · 32-8</th><td>13.474 ± 0.097</td><td>17.766 ± 0.620</td><td>3.807 ± 0.010</td><td>4.693 ± 1.156</td></tr>
+<tr><th scope="row">Scratch sweep · 32-16</th><td>13.444 ± 0.072</td><td>14.716 ± 0.303</td><td>3.824 ± 0.018</td><td>4.228 ± 0.661</td></tr>
+<tr><th scope="row">Scratch sweep · 32-32</th><td>13.425 ± 0.088</td><td>17.876 ± 0.523</td><td>3.898 ± 0.010</td><td>4.825 ± 1.148</td></tr>
+<tr><th scope="row">Scratch sweep · 32-64</th><td>13.510 ± 0.078</td><td>17.286 ± 2.844</td><td>3.954 ± 0.009</td><td>5.116 ± 1.526</td></tr>
+<tr><th scope="row">Scratch sweep · 64-4</th><td>13.129 ± 0.084</td><td>14.186 ± 1.137</td><td>3.813 ± 0.009</td><td>3.919 ± 0.013</td></tr>
+<tr><th scope="row">Scratch sweep · 64-8</th><td>13.229 ± 0.047</td><td>14.928 ± 1.297</td><td>3.854 ± 0.011</td><td>3.960 ± 0.013</td></tr>
+<tr><th scope="row">Scratch sweep · 64-16</th><td>13.313 ± 0.073</td><td>14.418 ± 1.380</td><td>3.886 ± 0.008</td><td>3.992 ± 0.009</td></tr>
+<tr><th scope="row">Scratch sweep · 64-32</th><td>13.472 ± 0.133</td><td>14.144 ± 0.293</td><td>3.981 ± 0.044</td><td>4.104 ± 0.076</td></tr>
+<tr><th scope="row">Scratch sweep · 64-64</th><td>13.430 ± 0.068</td><td>16.288 ± 3.642</td><td>4.070 ± 0.015</td><td>4.184 ± 0.019</td></tr>
+<tr><th scope="row">Scratch matched · 48-24</th><td>13.353 ± 0.113</td><td>14.660 ± 1.907</td><td>3.908 ± 0.016</td><td>4.020 ± 0.028</td></tr>
+<tr><th scope="row">Scratch matched · 32-16</th><td>13.359 ± 0.071</td><td>18.123 ± 1.639</td><td>3.831 ± 0.032</td><td>4.502 ± 0.947</td></tr>
+<tr><th scope="row">Scratch matched · 16-8</th><td>13.389 ± 0.158</td><td>18.330 ± 3.317</td><td>3.785 ± 0.052</td><td>3.996 ± 0.215</td></tr>
+<tr><th scope="row">Scratch matched · 8-4</th><td>13.199 ± 0.063</td><td>15.398 ± 3.001</td><td>3.749 ± 0.004</td><td>3.851 ± 0.011</td></tr>
+<tr><th scope="row">Scratch matched · 4-2</th><td>13.063 ± 0.085</td><td>13.707 ± 0.423</td><td>3.745 ± 0.013</td><td>3.849 ± 0.013</td></tr>
+<tr><th scope="row">Scratch matched · 2-1</th><td>13.165 ± 0.086</td><td>16.205 ± 1.770</td><td>4.352 ± 0.028</td><td>4.899 ± 0.970</td></tr>
+<tr><th scope="row">Primary pruned · 48-24</th><td>13.310 ± 0.077</td><td>13.971 ± 0.257</td><td>3.895 ± 0.015</td><td>3.999 ± 0.015</td></tr>
+<tr><th scope="row">Primary pruned · 32-16</th><td>13.302 ± 0.079</td><td>13.949 ± 0.163</td><td>3.826 ± 0.047</td><td>3.941 ± 0.065</td></tr>
+<tr><th scope="row">Primary pruned · 16-8</th><td>13.331 ± 0.120</td><td>14.262 ± 0.346</td><td>3.761 ± 0.015</td><td>3.869 ± 0.027</td></tr>
+<tr><th scope="row">Primary pruned · 8-4</th><td>13.185 ± 0.076</td><td>15.440 ± 3.662</td><td>3.745 ± 0.022</td><td>3.847 ± 0.025</td></tr>
+<tr><th scope="row">Primary pruned · 4-2</th><td>13.061 ± 0.045</td><td>14.304 ± 0.903</td><td>3.743 ± 0.019</td><td>3.847 ± 0.024</td></tr>
+<tr><th scope="row">Primary pruned · 2-1</th><td>13.087 ± 0.090</td><td>13.901 ± 0.664</td><td>4.324 ± 0.009</td><td>4.438 ± 0.029</td></tr>
+<tr><th scope="row">Activation sensitivity · 48-24</th><td>13.398 ± 0.123</td><td>13.879 ± 0.273</td><td>3.929 ± 0.023</td><td>4.037 ± 0.025</td></tr>
+</tbody></table></div></details>
+  <p>Full precision and all widths are available in <a href="data/model_summary.csv" download><code>model_summary.csv</code></a>, <a href="data/latency_summary.csv" download><code>latency_summary.csv</code></a>.</p>
+</section>
+<section id="failures">
+  <h2>Longer runs often end in self-collision</h2>
+  <p>Termination length is time in applied actions. The bins are 0–99, 100–299 and 300+. Many random games end at walls in the first band. For the reference and the two smallest qualifying policies highlighted here, the largest joint share is self-collision at 300 or more actions. A long episode can include periods of low food collection.</p>
+  <div class="table-wrap" role="region" tabindex="0" aria-labelledby="share-of-all-games-by-termination-length-and-cause-in-percent"><table><caption id="share-of-all-games-by-termination-length-and-cause-in-percent">Share of all games by termination length and cause in percent</caption><thead><tr><th scope="col">Route, widths and actions</th><th scope="col">Wall ± SD</th><th scope="col">Self ± SD</th><th scope="col">Timeout ± SD</th></tr></thead><tbody>
+<tr><th scope="row">Random baseline · random · 0–99</th><td>78.6 ± 5.5</td><td>0.4 ± 0.5</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Random baseline · random · 100–299</th><td>3.0 ± 1.0</td><td>0.0 ± 0.0</td><td>18.0 ± 5.3</td></tr>
+<tr><th scope="row">Random baseline · random · 300+</th><td>0.0 ± 0.0</td><td>0.0 ± 0.0</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Reference · 64-32 · 0–99</th><td>0.0 ± 0.0</td><td>0.2 ± 0.4</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Reference · 64-32 · 100–299</th><td>1.2 ± 1.8</td><td>16.2 ± 3.7</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Reference · 64-32 · 300+</th><td>2.2 ± 1.8</td><td>79.6 ± 3.8</td><td>0.6 ± 0.5</td></tr>
+<tr><th scope="row">Scratch sweep · 8 · 0–99</th><td>0.2 ± 0.4</td><td>0.0 ± 0.0</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Scratch sweep · 8 · 100–299</th><td>1.4 ± 0.9</td><td>8.4 ± 1.1</td><td>1.2 ± 2.7</td></tr>
+<tr><th scope="row">Scratch sweep · 8 · 300+</th><td>6.8 ± 6.4</td><td>81.6 ± 9.9</td><td>0.4 ± 0.9</td></tr>
+<tr><th scope="row">Primary pruned · 32-16 · 0–99</th><td>0.0 ± 0.0</td><td>0.2 ± 0.4</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Primary pruned · 32-16 · 100–299</th><td>0.4 ± 0.9</td><td>19.0 ± 5.9</td><td>0.0 ± 0.0</td></tr>
+<tr><th scope="row">Primary pruned · 32-16 · 300+</th><td>2.4 ± 2.2</td><td>77.6 ± 4.6</td><td>0.4 ± 0.9</td></tr>
+</tbody></table></div>
+  <figure><a href="figures/failures.png" aria-label="Open full-size chart. Heatmap of the share of all games ending at each combination of length band and cause for every route and width."><img src="figures/failures.png" width="1600" height="1896" alt="Heatmap of the share of all games ending at each combination of length band and cause for every route and width." loading="lazy"></a><figcaption>Rows identify policies by route and width. Columns cross applied-action length with wall, self and timeout endings. Cells show the share of all games. The CSV also gives within-band means, SDs and contributing seeds. Conditional shares omit seeds with no games in the band. Data from <a href="data/failure_by_length.csv" download><code>failure_by_length.csv</code></a>.</figcaption></figure>
+</section>
+<section id="limits">
+  <h2>What this experiment can support</h2>
+  <p>The minima are the smallest tested qualifiers under this retention definition. The feature design gives policies explicit local danger and direction cues. The conclusions apply to this simulator, reward, feature representation and training recipe. A different observation space, search space or budget might yield different minima.</p>
+  <p>5 seeds give a limited view of training variability. Shared game seeds aid comparison, and repeated use of the validation split guides checkpoint selection. The held-out threshold is calibrated from an estimated reference mean. Group means, paired spreads and the ranking pilot are descriptive. The matched routes share width and interactions. They differ in initialization, training schedule and architecture history.</p>
+  <p>The CPU measurements cover isolated, single-state forwards. Runtime overhead, network depth, operating conditions and workload shape can all affect latency. Checkpoint files include serialization overhead. The time we report is for the training stages, and a broader search adds its own cost.</p>
+  <h3>What we learned during the experiment</h3>
+  <p>The simulator throughput check established that game stepping was cheap. Replay sampling, gradient updates and evaluation made training slower. The pilot learned early, and its validation scores fluctuated across later checkpoints. This led to a shared training budget and validation-based selection. The matching-width sweep reproduced the reference checkpoints exactly. When the pruning chain reached narrow layers, losing whole units could nearly erase the learned play before fine-tuning. Recovery brought back much of the score in the wider cuts.</p>
+</section>
+<section id="references">
+  <h2>Peer-reviewed references and data</h2>
+  <ol class="references">
+    <li id="mnih">V. Mnih et al. (2015). <cite>Human-level control through deep reinforcement learning.</cite> Nature, 518, 529–533. DOI 10.1038/nature14236.</li>
+    <li>S. Han, J. Pool, J. Tran and W. Dally (2015). <cite>Learning both weights and connections for efficient neural network.</cite> Advances in Neural Information Processing Systems, 28.</li>
+    <li>Z. Liu, M. Sun, T. Zhou, G. Huang and T. Darrell (2019). <cite>Rethinking the value of network pruning.</cite> International Conference on Learning Representations. OpenReview rJlnB3C5Ym.</li>
+  </ol>
+  <p>Han et al. give background on weight-level compression. The cuts here remove whole units to retain dense layers. Liu et al. motivate comparing pruned architectures with the same architectures trained from scratch. This study makes that comparison for a Snake controller.</p>
+  <h3>Download the source tables</h3>
+  <p>Tables, methods and figures are exact copies of the committed <code>results/</code> assets from revision <code class="revision">dc0b8de31b9293026aaf310bb22f902adc6e0e01</code>. Display values are rounded from those files.</p>
+  <ul class="downloads"><li><a href="data/retention.csv" download><code>retention.csv</code></a></li>
+<li><a href="data/retention_minima.csv" download><code>retention_minima.csv</code></a></li>
+<li><a href="data/model_summary.csv" download><code>model_summary.csv</code></a></li>
+<li><a href="data/sweep_heldout.csv" download><code>sweep_heldout.csv</code></a></li>
+<li><a href="data/prune_heldout.csv" download><code>prune_heldout.csv</code></a></li>
+<li><a href="data/prune_validation.csv" download><code>prune_validation.csv</code></a></li>
+<li><a href="data/matched_summary.csv" download><code>matched_summary.csv</code></a></li>
+<li><a href="data/matched_pairs.csv" download><code>matched_pairs.csv</code></a></li>
+<li><a href="data/latency_summary.csv" download><code>latency_summary.csv</code></a></li>
+<li><a href="data/failure_by_length.csv" download><code>failure_by_length.csv</code></a></li><li><a href="data/methods.json" download><code>methods.json</code></a></li></ul>
+</section>
+</main>
+</div>
+<footer class="wrap"><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>

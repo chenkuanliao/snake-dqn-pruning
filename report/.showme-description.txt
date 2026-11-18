@@ -1,0 +1,1 @@
+Offline Snake DQN research report on scratch architecture sweeps, structured pruning, matched training budgets, five-seed held-out retention, CPU inference latency, checkpoint footprint and failure lengths.
