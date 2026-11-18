@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f4f2e9">
+    <meta name="description" content="An interactive study of training smaller deep Q-networks to play Snake.">
+    <title>How small can Snake go?</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="masthead">
+      <a class="identity" href="#head-to-head">
+        <span class="snake-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <span>Snake / DQN</span>
+      </a>
+      <span class="masthead-topic">A policy compression study</span>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="site-title">
+        <div>
+          <p class="eyebrow"><span class="signal"></span> An interactive experiment</p>
+          <h1 id="site-title">How small can<br>Snake <em>go?</em></h1>
+          <p class="intro">Train a deep Q-network to play Snake, then see how much of it you can remove before its score falls below the study’s target.</p>
+        </div>
+        <dl class="study" id="study" aria-label="Study metrics"></dl>
+      </section>
+      <div class="chapters">
+        <nav aria-label="Presentation chapters" id="chapters"></nav>
+        <article id="view" aria-labelledby="view-title" tabindex="-1"></article>
+      </div>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
