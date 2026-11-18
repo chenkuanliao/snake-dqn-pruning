@@ -19,3 +19,9 @@
 - Completed all 150 scratch runs with 100,000 interactions each. The 64-32 sweep entries reproduced all five reference final checkpoints and validation logs byte for byte.
 - Twenty-one of the 30 architectures reached the descriptive validation line. The smallest was the 8-unit single-layer policy (123 parameters). Its mean of 31.264 just crossed the line of 31.036, with a sample SD of 4.621. This is a validation result and the final threshold is set independently from held-out games.
 - Phase 3 checks passed. Every architecture has five completed seeds, a dense count matching its widths, and the same resolved training configuration as the reference apart from width, seed, and experiment ID. No sweep model has a held-out score yet. The figure and passing list regenerate from the run records.
+
+## Phase 4
+
+- Verified exact agreement to float tolerance between each clipped model and the corresponding masked parent on all 2,048 binary input vectors for one trained reference. The automated tests also cover multi-cut original indices, tie-breaking and restart, and the production launcher skipped all 35 completed records when rerun.
+- The 32-16 cut reached the validation line after fine-tuning at a 67.3% parameter reduction. Its mean recovered from 7.076 immediately after the cut to 33.200 after tuning. The three most compressed stages had much lower post-tune means. The activation pilot initially disrupted play more than outgoing-weight ranking at the same first cut. Both routes recovered after tuning.
+- Phase 4 checks passed. Verified all removal lists against original IDs, dense tensor shapes after each cut, and cumulative budgets covering the reference plus every 15,000-step continuation. All pre/post scores are computed on the fixed validation set and summarize five seeds. No held-out scores were used to choose the cuts.
