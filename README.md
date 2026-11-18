@@ -38,3 +38,15 @@ Use the separate evaluation command to record showcase games or run the final ev
 CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.evaluate --showcase --run reference_64-32_s0
 CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.evaluate --heldout --run reference_64-32_s0
 ```
+
+Run the fixed reference and scratch sweep, then prune the selected reference checkpoints.
+
+```bash
+PYTHONPATH=src python -m snake_rl.launch --config configs/reference.yaml --workers 14
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.evaluate --showcase --all
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python scripts/check_reference.py
+PYTHONPATH=src python -m snake_rl.launch --config configs/sweep.yaml --workers 14
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=src python -m snake_rl.prune --config configs/prune.yaml --workers 14
+PYTHONPATH=src python scripts/aggregate.py
+PYTHONPATH=src python scripts/figures.py --split validation --pruning
+```

@@ -26,6 +26,7 @@ EXPECTED_ARCHITECTURES = {
         *(f"{first}-{second}" for first, second in product(SWEEP_WIDTHS, repeat=2)),
     ],
 }
+PRUNING_CUTS = ("48-24", "32-16", "16-8", "8-4", "4-2", "2-1")
 
 
 @dataclass(frozen=True)
@@ -200,6 +201,89 @@ def plot_sweep(
     figure.savefig(path, dpi=180)
 
 
+def pruning_validation(results: Path, reference: ArchitectureScores) -> list[dict]:
+    with (results / "runs.csv").open(newline="", encoding="utf-8") as source:
+        runs = {row["run_id"]: row for row in csv.DictReader(source)}
+    groups = defaultdict(list)
+    with (results / "prune_curves.csv").open(newline="", encoding="utf-8") as source:
+        for row in csv.DictReader(source):
+            run = runs[row["run_id"]]
+            if run["status"] == "done":
+                groups[run["experiment"], int(row["cut"])].append(row)
+
+    expected = {
+        **{("prune", cut): arch for cut, arch in enumerate(PRUNING_CUTS, 1)},
+        ("prune_activation", 1): PRUNING_CUTS[0],
+    }
+    if set(groups) != set(expected):
+        raise ValueError("pruning cut coverage differs from the scheduled main and pilot cuts")
+    threshold = REFERENCE_FRACTION * reference.mean_score
+    summaries = []
+    for experiment, cut in sorted(groups):
+        rows = groups[experiment, cut]
+        arch = expected[experiment, cut]
+        if sorted(int(row["train_seed"]) for row in rows) != list(TRAIN_SEEDS):
+            raise ValueError(f"{experiment} cut {cut} does not contain one result per seed")
+        if {row["widths_after"] for row in rows} != {arch}:
+            raise ValueError(f"{experiment} cut {cut} has inconsistent layer widths")
+        before = [float(row["val_score_before_ft"]) for row in rows]
+        after = [float(row["val_score_after_ft"]) for row in rows]
+        params = {int(row["params_after"]) for row in rows}
+        budgets = {int(row["cumulative_env_steps"]) for row in rows}
+        if len(params) != 1 or len(budgets) != 1:
+            raise ValueError(f"{experiment} cut {cut} has inconsistent sizes or budgets")
+        count = params.pop()
+        after_mean = fmean(after)
+        summaries.append({
+            "experiment": experiment,
+            "cut": cut,
+            "arch": arch,
+            "param_count": count,
+            "n_seeds": len(rows),
+            "pre_mean": fmean(before),
+            "pre_sd": stdev(before),
+            "post_mean": after_mean,
+            "post_sd": stdev(after),
+            "reduction_fraction": 1 - count / reference.param_count,
+            "env_steps_total": budgets.pop(),
+            "threshold": threshold,
+            "passes": after_mean >= threshold,
+        })
+    return summaries
+
+
+def write_pruning_validation(results: Path, reference: ArchitectureScores) -> None:
+    summaries = pruning_validation(results, reference)
+    with (results / "prune_validation.csv").open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=summaries[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(summaries)
+
+    rows = [row for row in summaries if row["experiment"] == "prune"]
+    figure = Figure(figsize=(8, 4.6), layout="constrained")
+    FigureCanvasAgg(figure)
+    ax = figure.subplots()
+    sizes = [row["param_count"] for row in rows]
+    for prefix, label, color, marker in (
+        ("pre", "Immediately after cut", "#B44E2C", "s"),
+        ("post", "After fine-tuning", "#0072B2", "o"),
+    ):
+        ax.errorbar(sizes, [row[f"{prefix}_mean"] for row in rows],
+                    yerr=[row[f"{prefix}_sd"] for row in rows], color=color,
+                    fmt=f"{marker}-", capsize=3, label=label)
+    ax.errorbar(reference.param_count, reference.mean_score, yerr=reference.sd_score,
+                color="#A23969", fmt="D", capsize=3, label="Reference")
+    ax.axhline(rows[0]["threshold"], linestyle="--", color="#555555", label="90% of reference")
+    ax.set_xscale("log")
+    ax.set_xticks([reference.param_count, *sizes], [f"{count:,}" for count in [reference.param_count, *sizes]])
+    ax.invert_xaxis()
+    ax.set(xlabel="Dense parameters remaining (log scale)", ylabel="Mean food per game",
+           title="Validation score before and after fine-tuning")
+    ax.grid(axis="y", color="#dddddd", linewidth=0.7)
+    ax.legend(loc="best", frameon=False)
+    figure.savefig(results / "figures" / "prune_validation.png", dpi=180)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, default=Path("results"))
@@ -207,15 +291,21 @@ def main() -> None:
         "--split", choices=SCORE_COLUMNS, default="validation",
         help="validation is descriptive; heldout is used for the experimental threshold",
     )
+    parser.add_argument("--pruning", action="store_true", help="also plot the pruning validation curve")
     args = parser.parse_args()
     try:
         rows = summarize_sweep(args.results / "runs.csv", args.split, EXPECTED_ARCHITECTURES)
-        reference_mean = next(row.mean_score for row in rows if row.experiment == "reference")
+        reference = next(row for row in rows if row.experiment == "reference")
         stem = f"sweep_{args.split}"
         figures = args.results / "figures"
         figures.mkdir(exist_ok=True)
-        plot_sweep(figures / f"{stem}.png", rows, reference_mean, args.split)
-        write_threshold_table(args.results / f"{stem}.csv", rows, reference_mean)
+        plot_sweep(figures / f"{stem}.png", rows, reference.mean_score, args.split)
+        write_threshold_table(args.results / f"{stem}.csv", rows, reference.mean_score)
+        if args.pruning:
+            validation = rows if args.split == "validation" else summarize_sweep(
+                args.results / "runs.csv", "validation", EXPECTED_ARCHITECTURES,
+            )
+            write_pruning_validation(args.results, next(row for row in validation if row.experiment == "reference"))
     except (OSError, ValueError) as error:
         parser.error(str(error))
 

@@ -17,7 +17,7 @@ from torch import nn
 from .dqn import DQN, ReplayBuffer
 from .env import SnakeEnv
 from .logging import append_row, initialize_run, write_json
-from .model import build_model
+from .model import build_model, checkpoint_digest
 
 
 HELDOUT_SEEDS = range(10000, 10100)
@@ -114,16 +114,20 @@ def train_run(
     *,
     initial_model: nn.Sequential | None = None,
     parent_run_id: str | None = None,
+    prune_record: dict | None = None,
 ) -> Path:
     """Train for exactly env_steps actions and return the new run directory.
 
     An initial model supplies weights for the configured architecture. The
-    optimizer, replay buffer, target, and all schedules start fresh.
+    optimizer, replay buffer, target, and all schedules start fresh. A pruning
+    record supplies cut details; the trainer adds the selected result and budget.
     """
     config = _resolve_config(config, parent_run_id)
     run_id = config["run_id"]
     path = runs / run_id
     ancestor_steps = 0
+    if prune_record is not None and parent_run_id is None:
+        raise ValueError("a pruning run requires a parent")
     if parent_run_id is not None:
         parent_run_id = _check_run_id(parent_run_id)
         if parent_run_id == run_id:
@@ -137,14 +141,21 @@ def train_run(
             raise ValueError("a lineage run requires a completed parent with a selected checkpoint")
         ancestor_steps = parent_meta["env_steps_total"]
         config["parent_checkpoint"] = parent_checkpoint.as_posix()
+        config["parent_checkpoint_sha256"] = checkpoint_digest(parent_path / parent_checkpoint)
 
     from .evaluate import evaluate
 
     torch.set_num_threads(1)
     train_seed = config["train_seed"]
-    action_rng = Random(f"{train_seed}:actions")
-    replay_rng = Random(f"{train_seed}:replay")
-    game_rng = Random(f"{train_seed}:games")
+    rng_seed = str(train_seed)
+    model_seed = train_seed
+    if prune_record is not None:
+        rng_seed = f"{train_seed}:prune:{prune_record['cut']}"
+        config["rng_substream"] = rng_seed
+        model_seed = Random(f"{rng_seed}:model").getrandbits(64)
+    action_rng = Random(f"{rng_seed}:actions")
+    replay_rng = Random(f"{rng_seed}:replay")
+    game_rng = Random(f"{rng_seed}:games")
     validation_seeds = set(config["validation_seeds"])
 
     def game_seed() -> int:
@@ -155,7 +166,7 @@ def train_run(
 
     arch = config["arch"]
     with torch.random.fork_rng(devices=[]):
-        torch.random.default_generator.manual_seed(train_seed)
+        torch.random.default_generator.manual_seed(model_seed)
         model = build_model(arch)
     if initial_model is not None:
         model.load_state_dict(initial_model.state_dict())
@@ -165,7 +176,7 @@ def train_run(
         ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[2], text=True,
     ).strip()
 
-    initialize_run(path, config)
+    initialize_run(path, config, pruning=prune_record is not None)
     started = perf_counter()
     meta = {
         "run_id": run_id,
@@ -275,6 +286,16 @@ def train_run(
                 episode_return = 0.0
 
         copyfile(best_checkpoint, path / "checkpoints" / "final.pt")
+        if prune_record is not None:
+            append_row(path, "prune_log", {
+                **prune_record,
+                "widths_after": arch,
+                "params_after": meta["param_count"],
+                "val_score_after_ft": best_score,
+                "ft_env_steps": env_step,
+                "cumulative_env_steps": ancestor_steps + env_step,
+                "checkpoint": best_checkpoint.relative_to(path).as_posix(),
+            })
         meta["status"] = "done"
     except BaseException:
         meta["status"] = "failed"

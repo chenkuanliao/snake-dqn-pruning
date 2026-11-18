@@ -1,0 +1,10 @@
+reference_arch: "64-32"
+train_seeds: [0, 1, 2, 3, 4]
+widths: ["48-24", "32-16", "16-8", "8-4", "4-2", "2-1"]
+activation_pilot: true
+env_steps: 15000
+eval_every: 5000
+lr: 0.0003
+epsilon_start: 0.20
+epsilon_end: 0.05
+epsilon_decay_steps: 12000

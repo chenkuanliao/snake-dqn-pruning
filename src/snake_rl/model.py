@@ -1,5 +1,6 @@
 """Build and load the dense Q-networks used throughout the study."""
 
+from hashlib import file_digest
 from pathlib import Path
 import re
 
@@ -28,3 +29,8 @@ def load_checkpoint(path: str | Path) -> nn.Sequential:
     model = build_model(checkpoint["arch"])
     model.load_state_dict(checkpoint["state_dict"])
     return model.eval()
+
+
+def checkpoint_digest(path: Path) -> str:
+    with path.open("rb") as checkpoint:
+        return file_digest(checkpoint, "sha256").hexdigest()
