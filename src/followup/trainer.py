@@ -174,6 +174,8 @@ def train(config: dict, out: Path, *, init_state: dict | None = None) -> dict:
                "params": nets.param_count(deployed), "wall_s": time.perf_counter() - started}
         row.update({k: v for k, v in result.items() if k.startswith("frac_")})
         evals.append(row)
+        with (out / "progress.json").open("w") as f:
+            json.dump({"frame": frame, "of": cfg["steps"], "wall_s": row["wall_s"], "val_mean": row["val_mean"]}, f)
         if frame > 0 and (not gradual or row["arch"] == gradual["target"]):
             for b in budgets:
                 if frame <= b and result["mean"] > best[b][0]:
@@ -230,6 +232,10 @@ def train(config: dict, out: Path, *, init_state: dict | None = None) -> dict:
                 update_rows.append({"update": updates, "frame": frame, "loss": loss.item(),
                                     "mean_q": q.detach().mean().item(),
                                     "penalty": penalty.item() if penalty is not None else 0.0})
+        if frame % 50_000 < len(envs):
+            with (out / "progress.json").open("w") as f:
+                json.dump({"frame": frame, "of": steps, "wall_s": time.perf_counter() - started,
+                           "val_mean": evals[-1]["val_mean"] if evals else None}, f)
         if frame >= next_eval:
             do_eval(frame)
             next_eval += cfg["eval_every"]

@@ -49,8 +49,18 @@ def collect_states(model, env_spec, seeds, max_states=4096, device="cpu"):
     return torch.from_numpy(np.stack([states[i] for i in idx]))
 
 
-def run_job(job: dict, root: str) -> str:
+def _on_device(job: dict, device: str) -> dict:
+    job = json.loads(json.dumps(job))
+    for cfg in [job.get("config")] + [st["config"] for st in job.get("stages", [])]:
+        if cfg is not None:
+            cfg["device"] = device
+    return job
+
+
+def run_job(job: dict, root: str, device: str | None = None) -> str:
     root = Path(root)
+    if device is not None:
+        job = _on_device(job, device)
     torch.set_num_threads(1)
     out = root / job["name"]
     if job["type"] in ("train", "reinit"):
@@ -85,7 +95,10 @@ def _deps(job):
     return {job["parent"]} if job["type"] == "prune" else set()
 
 
-def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False) -> int:
+def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False, gpu_slots: int = 0) -> int:
+    """Run jobs in dependency order. With ``gpu_slots`` > 0, that many jobs at a
+    time run on the GPU and the rest on CPU (several processes sharing one GPU
+    slow each other down, so a few GPU slots plus CPU workers is fastest)."""
     names = [j["name"] for j in jobs]
     if len(names) != len(set(names)):
         raise ValueError("job names must be unique")
@@ -98,7 +111,7 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False) -> in
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
-        running = {}
+        running, devices = {}, {}
         while pending or running:
             ready = [j for j in pending.values()
                      if all(d in done or (root / d / "summary.json").is_file() for d in _deps(j))
@@ -110,8 +123,13 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False) -> in
                 failed.add(j["name"])
                 pending.pop(j["name"])
             for j in ready:
-                if j["name"] in pending:
-                    running[pool.submit(run_job, j, str(root))] = j["name"]
+                if j["name"] in pending and len(running) < workers:
+                    device = None
+                    if gpu_slots:
+                        device = "cuda" if sum(d == "cuda" for d in devices.values()) < gpu_slots else "cpu"
+                    future = pool.submit(run_job, j, str(root), device)
+                    running[future] = j["name"]
+                    devices[future] = device
                     pending.pop(j["name"])
             if not running:
                 if pending:
@@ -119,6 +137,7 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False) -> in
                 break
             future = next(as_completed(running))
             name = running.pop(future)
+            devices.pop(future, None)
             try:
                 future.result()
                 done.add(name)
@@ -134,6 +153,7 @@ def main():
     parser.add_argument("phase", help="module under followup.phases, e.g. phase_a")
     parser.add_argument("--root", type=Path, default=Path("runs_followup"))
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    parser.add_argument("--gpu-slots", type=int, default=0, help="jobs on the GPU at once (rest on CPU)")
     parser.add_argument("--only", default=None, help="substring filter on job names")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
@@ -148,7 +168,9 @@ def main():
             print(j["name"])
         print(len(jobs), "jobs")
         return 0
-    return run_all(jobs, args.root / module.PHASE, args.workers, gpu=getattr(module, "GPU", False))
+    gpu = getattr(module, "GPU", False)
+    return run_all(jobs, args.root / module.PHASE, args.workers, gpu=gpu,
+                   gpu_slots=args.gpu_slots if gpu else 0)
 
 
 if __name__ == "__main__":
