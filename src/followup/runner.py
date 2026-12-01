@@ -100,8 +100,11 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False) -> in
     with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
         running = {}
         while pending or running:
-            ready = [j for j in pending.values() if _deps(j) <= done and j["name"] not in running.values()]
+            ready = [j for j in pending.values()
+                     if all(d in done or (root / d / "summary.json").is_file() for d in _deps(j))
+                     and j["name"] not in running.values()]
             blocked = [j for j in pending.values() if _deps(j) & failed]
+            # Parents may live in another phase (e.g. "../phase_a/ref_s0").
             for j in blocked:
                 print(f"skip {j['name']}: parent failed", flush=True)
                 failed.add(j["name"])

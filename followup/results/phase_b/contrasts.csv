@@ -1,0 +1,22 @@
+a,b,label,target,n,diff,sd,ci95,p
+gl_group_bc,oneshot_l1_hi,group lasso + BC vs plain one-shot L1,16-8,10,-0.7170,3.2216,2.3046,0.4994
+gl_group_bc,oneshot_l1_hi,group lasso + BC vs plain one-shot L1,32-16,10,-0.6410,2.4900,1.7813,0.4366
+gl_group_bc,oneshot_l1_hi,group lasso + BC vs plain one-shot L1,8-4,10,-1.0780,4.5510,3.2556,0.4729
+gl3_group_bc,oneshot_l1_hi,group lasso (3e-4) + BC vs plain one-shot L1,16-8,10,-1.3110,2.4789,1.7733,0.1288
+gl3_group_bc,oneshot_l1_hi,group lasso (3e-4) + BC vs plain one-shot L1,32-16,10,-0.5240,2.2217,1.5893,0.4748
+gl3_group_bc,oneshot_l1_hi,group lasso (3e-4) + BC vs plain one-shot L1,8-4,10,1.0720,5.0951,3.6448,0.5225
+gl_group_bc,gl_group,bias compensation under group lasso,16-8,10,-2.5170,2.0156,1.4419,0.0034
+gl_group_bc,gl_group,bias compensation under group lasso,32-16,10,-1.3600,2.4132,1.7263,0.1084
+gl_group_bc,gl_group,bias compensation under group lasso,8-4,10,-2.8990,4.8272,3.4532,0.0900
+gl3_group_bc,gl3_group,bias compensation under group lasso (3e-4),16-8,10,-1.8940,2.6118,1.8684,0.0475
+gl3_group_bc,gl3_group,bias compensation under group lasso (3e-4),32-16,10,-0.4890,3.0055,2.1500,0.6193
+gl3_group_bc,gl3_group,bias compensation under group lasso (3e-4),8-4,10,-0.3700,4.1851,2.9939,0.7861
+l1_bc,oneshot_l1_hi,"bias compensation, plain reference",16-8,10,-0.8780,2.6218,1.8756,0.3172
+l1_bc,oneshot_l1_hi,"bias compensation, plain reference",32-16,10,0.2640,3.1833,2.2772,0.7990
+l1_bc,oneshot_l1_hi,"bias compensation, plain reference",8-4,10,-0.7920,5.0195,3.5907,0.6298
+gradual,oneshot_l1_hi,gradual vs one-shot L1,16-8,10,-1.2680,1.8478,1.3219,0.0581
+gradual,oneshot_l1_hi,gradual vs one-shot L1,32-16,10,0.7920,2.2132,1.5832,0.2870
+gradual,oneshot_l1_hi,gradual vs one-shot L1,8-4,10,-2.6740,4.9030,3.5074,0.1187
+gl3_group_bc,reinit_hi,"group lasso (3e-4) + BC vs random init, same N",16-8,10,0.5570,2.1583,1.5440,0.4355
+gl3_group_bc,reinit_hi,"group lasso (3e-4) + BC vs random init, same N",32-16,10,-1.0710,1.9891,1.4229,0.1228
+gl3_group_bc,reinit_hi,"group lasso (3e-4) + BC vs random init, same N",8-4,10,4.2040,6.8567,4.9050,0.0845

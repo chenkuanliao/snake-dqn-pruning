@@ -100,7 +100,18 @@ CONTRASTS = {
         ("oneshot_l1_hi", "reinit_hi", "inherited vs random init (hi, same N)"),
         ("oneshot_l1_orig", "reinit_orig", "inherited vs random init (orig, same N)"),
     ],
+    "phase_b": [
+        ("gl_group_bc", "oneshot_l1_hi", "group lasso + BC vs plain one-shot L1"),
+        ("gl3_group_bc", "oneshot_l1_hi", "group lasso (3e-4) + BC vs plain one-shot L1"),
+        ("gl_group_bc", "gl_group", "bias compensation under group lasso"),
+        ("gl3_group_bc", "gl3_group", "bias compensation under group lasso (3e-4)"),
+        ("l1_bc", "oneshot_l1_hi", "bias compensation, plain reference"),
+        ("gradual", "oneshot_l1_hi", "gradual vs one-shot L1"),
+        ("gl3_group_bc", "reinit_hi", "group lasso (3e-4) + BC vs random init, same N"),
+    ],
 }
+# Baseline conditions borrowed from another phase (same seeds, same trainer).
+BORROW = {"phase_b": ("phase_a", ["scratch", "oneshot_l1_hi", "reinit_hi", "ref"])}
 
 
 def contrasts(df, pairs):
@@ -124,6 +135,10 @@ def contrasts(df, pairs):
 def main(phases):
     for phase in phases:
         df = rows_for(phase)
+        if phase in BORROW:
+            src, conds = BORROW[phase]
+            other = pd.read_csv(OUT / src / "runs.csv")
+            df = pd.concat([df, other[other.condition.isin(conds)]], ignore_index=True)
         (OUT / phase).mkdir(parents=True, exist_ok=True)
         df.to_csv(OUT / phase / "runs.csv", index=False)
         ref_frames = int(df[df.condition.str.contains("ref")].budget.max())

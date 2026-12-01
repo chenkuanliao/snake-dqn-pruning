@@ -10,3 +10,20 @@
 - **A cut leaves almost no working policy.** Validation food right after a one-shot L1 cut is 1.36 (32-16), 0.44 (16-8) and 1.37 (8-4), compared with about 34 for the parent.
 - **The inherited weights still help as a starting point.** At the same small budget N, pruned init beats random init by +1.9 at 16-8 (`hi`, p = 0.07) and by +12.1 at 8-4 (`orig`, p = 0.003). At 32-16 there is no effect.
 - Reading: the original result ("scratch beats pruning") is mostly an artifact of the iterative schedule. It spends the budget in 15k slices at intermediate sizes with low exploration. A plain one-shot cut ties scratch at the small sizes. Neither route has an advantage on this task, because scratch at 100k frames already reaches the feature ceiling at 16-8 and above.
+
+## Phase B · stronger pruning on feature Snake
+
+- Pilot (seeds 100-102) chose lambda; see decisions. Main run: 200 jobs (20 group-lasso references, 5 pruning arms × 3 targets × 10 seeds, plus gradual), no failures.
+- **Group lasso makes the cut close to lossless before fine-tuning.** Validation food right after the cut, with the reference at ~34:
+
+  | target | plain L1 | L1 + BC | GL 1e-4 | GL 1e-4 + BC | GL 3e-4 | GL 3e-4 + BC |
+  |---|---|---|---|---|---|---|
+  | 32-16 | 1.36 | 9.18 | 22.59 | 20.80 | **34.46** | **34.46** |
+  | 16-8 | 0.44 | 0.09 | 2.67 | 1.73 | 15.28 | **26.50** |
+  | 8-4 | 1.37 | 0.04 | 0.49 | 0.26 | 0.22 | 0.64 |
+
+  At 32-16, the lambda 3e-4 reference had already concentrated its policy in half the units, so cutting the rest changed nothing (held-out 32.51 before any fine-tuning, equal to its reference). Bias compensation helps the immediate cut at 16-8 under group lasso, and it ruins the plain-reference cut.
+- **After budget-matched fine-tuning, no method beats scratch.** Held-out vs scratch at the same total budget: every arm lies between −2.5 and +3.0 food. The only nominally significant positive is group lasso 1e-4 without BC at 16-8 (+2.1, p = 0.039, one of 21 such tests, so it does not survive multiple-comparison correction). Group lasso + BC vs plain one-shot L1: −0.7 / −0.6 / −1.1 (p ≥ 0.44). Gradual pruning vs one-shot: −1.3 / +0.8 / −2.7 (p ≥ 0.06).
+- **Bias compensation hurts after fine-tuning** under group lasso: −2.5 at 16-8 (p = 0.003) for 1e-4 and −1.9 (p = 0.048) for 3e-4. It improves the starting point but leaves a worse end point.
+- Reading: a better method does fix pruning's *starting point*, since group lasso can make the cut essentially free at 32-16. It cannot fix the *end point*, because on this task scratch already reaches the feature ceiling within the budget. So the pruning method explained the original gap (Phase A), and the task explains why no pruning method can win. That motivates Phases C and D, where network size should matter.
+- Choices carried forward to the image tasks: one-shot cuts (iterative lost in A), `hi`-style fine-tuning, plain one-shot L1 as the simple method, and group lasso + group-norm cut without bias compensation as the strong method. Gradual pruning, random ranking and bias compensation are dropped there, since none helped here and the image runs are much more expensive.
