@@ -21,6 +21,7 @@ import json
 import multiprocessing
 import os
 from pathlib import Path
+import resource
 from random import Random
 import sys
 import traceback
@@ -66,7 +67,7 @@ def run_job(job: dict, root: str, device: str | None = None) -> str:
     if job["type"] in ("train", "reinit"):
         if not (out / "summary.json").is_file():
             trainer.train(job["config"], out)
-        return job["name"]
+        return job["name"], _peak_mb()
     parent = root / job["parent"] / "checkpoints" / f"best_{job['parent_budget']}.pt"
     model, ck = trainer.load(parent)
     net = ck["net"]
@@ -88,7 +89,12 @@ def run_job(job: dict, root: str, device: str | None = None) -> str:
             trainer.train(cfg, stage_out, init_state={"arch": stage["arch"], "state_dict": small.state_dict()})
         best = max(int(b) for b in json.loads((stage_out / "summary.json").read_text())["selected"])
         model, ck = trainer.load(stage_out / "checkpoints" / f"best_{best}.pt")
-    return job["name"]
+    return job["name"], _peak_mb()
+
+
+def _peak_mb() -> int:
+    """Peak resident memory of this worker process (one process per job)."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
 
 
 def _deps(job):
@@ -110,8 +116,10 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False, gpu_s
     if not gpu:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
     ctx = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
-        running, devices = {}, {}
+    # One fresh process per job: memory is returned after every job and the
+    # logged peak belongs to that job alone.
+    with ProcessPoolExecutor(max_workers=workers, mp_context=ctx, max_tasks_per_child=1) as pool:
+        running, devices, devices_seen = {}, {}, {}
         while pending or running:
             ready = [j for j in pending.values()
                      if all(d in done or (root / d / "summary.json").is_file() for d in _deps(j))
@@ -133,6 +141,7 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False, gpu_s
                     future = pool.submit(run_job, j, str(root), device)
                     running[future] = j["name"]
                     devices[future] = device
+                    devices_seen[j["name"]] = device or "cpu"
                     pending.pop(j["name"])
             if not running:
                 if pending:
@@ -142,9 +151,10 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False, gpu_s
             name = running.pop(future)
             devices.pop(future, None)
             try:
-                future.result()
+                _, peak = future.result()
                 done.add(name)
-                print(f"done {name} ({len(done)}/{len(jobs)})", flush=True)
+                print(f"done {name} ({len(done)}/{len(jobs)}) device={devices_seen.get(name)} peak_rss_mb={peak}",
+                      flush=True)
             except Exception:
                 failed.add(name)
                 print(f"FAILED {name}\n{traceback.format_exc()}", file=sys.stderr, flush=True)

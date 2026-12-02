@@ -10,7 +10,11 @@ from .tasks import HARD_GAME, TASKS
 PHASE = "phase_d"
 GPU = True
 SEEDS = [0, 1, 2, 3, 4]
-GL_LAMBDAS = {}  # per game: {arm code: lambda}, from gl_pilot_image
+# gl_pilot_image (seed 200): no lambda keeps 90% of the plain reference's
+# validation score in either game (Breakout 28.7 plain vs 24.3 / 13.4 / 2.9 for
+# 1e-4 / 3e-4 / 1e-3; Space Invaders 92.6 vs 77.3 / 35.5 / 12.2), so by the
+# pre-set rule Phase D has no group-lasso arm.
+GL_LAMBDAS = {}
 
 
 def jobs():
