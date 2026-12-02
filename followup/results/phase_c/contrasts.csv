@@ -1,0 +1,16 @@
+a,b,label,target,n,diff,sd,ci95,p,task
+oneshot_l1,reinit,inherited vs random init (same N),2-16,5,3.2620,5.6455,7.0098,0.2659,phase_c
+oneshot_l1,reinit,inherited vs random init (same N),4-32,5,2.4000,2.8497,3.5384,0.1328,phase_c
+oneshot_l1,reinit,inherited vs random init (same N),8-64,5,2.7280,1.0193,1.2656,0.0039,phase_c
+gl_group,oneshot_l1,group lasso vs plain one-shot L1,2-16,5,5.2860,8.4112,10.4439,0.2327,phase_c
+gl_group,oneshot_l1,group lasso vs plain one-shot L1,4-32,5,-0.1680,2.3717,2.9448,0.8818,phase_c
+gl_group,oneshot_l1,group lasso vs plain one-shot L1,8-64,5,-0.9140,1.5971,1.9830,0.2698,phase_c
+gl_group,reinit,group lasso cut vs random init (same N),2-16,5,8.5480,5.2407,6.5072,0.0218,phase_c
+gl_group,reinit,group lasso cut vs random init (same N),4-32,5,2.2320,4.2705,5.3025,0.3074,phase_c
+gl_group,reinit,group lasso cut vs random init (same N),8-64,5,1.8140,0.9142,1.1352,0.0114,phase_c
+gl3_group,oneshot_l1,group lasso (secondary lambda) vs plain one-shot L1,2-16,5,7.4240,6.2744,7.7907,0.0572,phase_c
+gl3_group,oneshot_l1,group lasso (secondary lambda) vs plain one-shot L1,4-32,5,0.0260,1.3463,1.6717,0.9676,phase_c
+gl3_group,oneshot_l1,group lasso (secondary lambda) vs plain one-shot L1,8-64,5,-1.4980,1.3480,1.6737,0.0678,phase_c
+gl3_group,reinit,group lasso (secondary lambda) cut vs random init (same N),2-16,5,10.6860,1.8030,2.2387,0.0002,phase_c
+gl3_group,reinit,group lasso (secondary lambda) cut vs random init (same N),4-32,5,2.4260,2.7438,3.4068,0.1192,phase_c
+gl3_group,reinit,group lasso (secondary lambda) cut vs random init (same N),8-64,5,1.2300,1.8622,2.3122,0.2137,phase_c

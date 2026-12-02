@@ -116,6 +116,23 @@ def main():
                    "Phase B · after fine-tuning, no method beats budget-matched scratch",
                    FIG / "phase_b_methods.png",
                    note="Orange line and band: scratch at the same total budget (100k + N).")
+    image_tasks = [("phase_c", "phase_c", "Phase C · grid Snake"),
+                   ("phase_d", "breakout", "Phase D · MinAtar Breakout"),
+                   ("phase_d", "space_invaders", "Phase D · MinAtar Space Invaders")]
+    for phase, task, title in image_tasks:
+        path = RES / phase / "runs.csv"
+        if not path.exists():
+            continue
+        df = pd.read_csv(path)
+        df = df[df.task == task] if "task" in df else df
+        if df.empty:
+            continue
+        conds = [c for c in ["oneshot_l1", "gl_group", "gl3_group", "reinit"] if c in set(df.condition)]
+        names = {"oneshot_l1": "one cut, L1", "gl_group": "group lasso 1e-4, one cut",
+                 "gl3_group": "group lasso 3e-4, one cut", "reinit": "random init (N frames only)"}
+        dot_panels(df, conds, [names[c] for c in conds], f"{title}: pruned vs scratch at the same total budget",
+                   FIG / f"{task}_methods.png",
+                   note="Orange line and band: scratch at the same total budget (T + N).")
 
 
 if __name__ == "__main__":
