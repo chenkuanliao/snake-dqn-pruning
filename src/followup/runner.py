@@ -122,11 +122,14 @@ def run_all(jobs: list[dict], root: Path, workers: int, gpu: bool = False, gpu_s
                 print(f"skip {j['name']}: parent failed", flush=True)
                 failed.add(j["name"])
                 pending.pop(j["name"])
+            # Big networks gain most from the GPU, so they are offered GPU slots first.
+            ready.sort(key=lambda j: -int(bool(j.get("gpu_pref"))))
             for j in ready:
                 if j["name"] in pending and len(running) < workers:
                     device = None
                     if gpu_slots:
-                        device = "cuda" if sum(d == "cuda" for d in devices.values()) < gpu_slots else "cpu"
+                        free = sum(d == "cuda" for d in devices.values()) < gpu_slots
+                        device = "cuda" if free and j.get("gpu_pref") else "cpu"
                     future = pool.submit(run_job, j, str(root), device)
                     running[future] = j["name"]
                     devices[future] = device

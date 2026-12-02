@@ -22,21 +22,23 @@ def base(env, *, gamma):
             "val_seeds": VAL, "heldout_seeds": HELDOUT}
 
 
-def image_jobs(env, *, gamma, ref_steps, ft_steps, targets, seeds, gl_lambda=None, evals=10):
+def image_jobs(env, *, gamma, ref_steps, ft_steps, targets, seeds, gl_lambdas=None, evals=10):
+    """``gl_lambdas`` maps an arm code (e.g. "gl", "gl3") to its group-lasso strength."""
+    gl_lambdas = gl_lambdas or {}
     T, N = ref_steps, ft_steps
     every = T // evals
     if N % every:
         raise ValueError("fine-tune budget must be a multiple of the eval interval")
     b = base(env, gamma=gamma)
     eps_decay = T // 10
-    ref = lambda name, seed, **extra: {"type": "train", "name": f"{name}_s{seed}", "config": {
+    ref = lambda name, seed, **extra: {"type": "train", "name": f"{name}_s{seed}", "gpu_pref": True, "config": {
         **b, "arch": REF_ARCH, "seed": seed, "steps": T, "eps_decay": eps_decay,
         "eval_every": every, "select_budgets": [T], **extra}}
     ft = lambda seed, arch: {**b, "arch": arch, "seed": seed * 100 + 50, "steps": N, "eps_start": 0.5,
                              "eps_decay": int(N * 0.8) // 8 * 8, "eval_every": every, "select_budgets": [N]}
     out = [ref("ref", s) for s in seeds]
-    if gl_lambda:
-        out += [ref("glref", s, gl_lambda=gl_lambda) for s in seeds]
+    for code, lam in gl_lambdas.items():
+        out += [ref(f"{code}ref", s, gl_lambda=lam) for s in seeds]
     for seed in seeds:
         for target in targets:
             tag = f"{target}_s{seed}"
@@ -47,8 +49,8 @@ def image_jobs(env, *, gamma, ref_steps, ft_steps, targets, seeds, gl_lambda=Non
                         "parent_budget": T, "stages": [
                             {"arch": target, "method": "l1_out", "config": ft(seed, target)}]})
             out.append({"type": "reinit", "name": f"reinit_{tag}", "config": ft(seed, target)})
-            if gl_lambda:
-                out.append({"type": "prune", "name": f"gl_group_{tag}", "parent": f"glref_s{seed}",
+            for code in gl_lambdas:
+                out.append({"type": "prune", "name": f"{code}_group_{tag}", "parent": f"{code}ref_s{seed}",
                             "parent_budget": T, "stages": [
                                 {"arch": target, "method": "group", "config": ft(seed, target)}]})
     return out

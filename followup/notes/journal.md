@@ -27,3 +27,10 @@
 - **Bias compensation hurts after fine-tuning** under group lasso: −2.5 at 16-8 (p = 0.003) for 1e-4 and −1.9 (p = 0.048) for 3e-4. It improves the starting point but leaves a worse end point.
 - Reading: a better method does fix pruning's *starting point*, since group lasso can make the cut essentially free at 32-16. It cannot fix the *end point*, because on this task scratch already reaches the feature ceiling within the budget. So the pruning method explained the original gap (Phase A), and the task explains why no pruning method can win. That motivates Phases C and D, where network size should matter.
 - Choices carried forward to the image tasks: one-shot cuts (iterative lost in A), `hi`-style fine-tuning, plain one-shot L1 as the simple method, and group lasso + group-norm cut without bias compensation as the strong method. Gradual pruning, random ranking and bias compensation are dropped there, since none helped here and the image runs are much more expensive.
+
+## Image-task pilots
+
+- pilot_cnn (seeds 200-201): 30 runs. Network size matters on every image task, unlike feature Snake. Validation best, 16-128 / 4-32 / 2-16 scratch: grid Snake 28.3 / 24.3 / 12.7, Breakout 24.8 / 9.6 / 6.4, Space Invaders 91.4 / 35.4 / 25.2, Asterix 27.8 / 14.7 / 5.7, Seaquest 26.9 / 26.3 / 4.9. The hard-game rule picked Space Invaders (see decisions).
+- Several processes on one GPU run slowly (8 runs: about 800 frames/s each). The runner now offers a few GPU slots only to the 16-128 references and trains everything else on CPU.
+- Grid-Snake group-lasso pilot: see decisions. Primary lambda 1e-4, secondary 3e-4.
+- The first Phase C launch and the MinAtar lambda pilot died when the controlling session ended (`nohup` alone did not detach them). No Phase C run had finished. Both were relaunched with `scripts/launch_detached.sh` (`setsid`). Raw logs stay local; `scripts/snapshot_logs.sh` copies them to `followup/run_logs/` with machine paths removed. Finished runs are skipped on relaunch, and unfinished runs restart from frame 0, so no partial run enters any result.

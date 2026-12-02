@@ -22,13 +22,18 @@ from scipy import stats
 
 ROOT = Path("runs_followup")
 OUT = Path("followup/results")
+TASK_PREFIXES = ["breakout", "space_invaders", "asterix", "seaquest", "freeway"]
 NAME = re.compile(r"^(?P<cond>.+?)_(?:(?P<target>\d+(?:-\d+)*)_)?s(?P<seed>\d+)$")
 
 
 def rows_for(phase: str):
     rows = []
     for run in sorted((ROOT / phase).iterdir()):
-        m = NAME.match(run.name)
+        task, bare = phase, run.name
+        for prefix in TASK_PREFIXES:
+            if run.name.startswith(prefix + "_"):
+                task, bare = prefix, run.name[len(prefix) + 1:]
+        m = NAME.match(bare)
         if not m:
             continue
         stages = sorted(run.glob("stage*/summary.json"), key=lambda p: int(p.parent.name[5:]))
@@ -44,7 +49,7 @@ def rows_for(phase: str):
         cut_info = [json.loads((p.parent / "cut.json").read_text()) for p in stages] if stages else []
         for budget, sel in final["selected"].items():
             rows.append({
-                "run": run.name, "condition": m["cond"], "target": m["target"] or final["config"]["arch"],
+                "run": run.name, "task": task, "condition": m["cond"], "target": m["target"] or final["config"]["arch"],
                 "seed": int(m["seed"]), "budget": int(budget), "own_frames": own if stages else int(budget),
                 "n_stages": len(summaries) if stages else 0, "selected_frame": sel["frame"],
                 "arch": sel["arch"], "params": sel["params"], "val_mean": sel["val_mean"],
@@ -110,6 +115,15 @@ CONTRASTS = {
         ("gl3_group_bc", "reinit_hi", "group lasso (3e-4) + BC vs random init, same N"),
     ],
 }
+IMAGE_CONTRASTS = [
+    ("oneshot_l1", "reinit", "inherited vs random init (same N)"),
+    ("gl_group", "oneshot_l1", "group lasso vs plain one-shot L1"),
+    ("gl_group", "reinit", "group lasso cut vs random init (same N)"),
+    ("gl3_group", "oneshot_l1", "group lasso (secondary lambda) vs plain one-shot L1"),
+    ("gl3_group", "reinit", "group lasso (secondary lambda) cut vs random init (same N)"),
+]
+CONTRASTS["phase_c"] = IMAGE_CONTRASTS
+CONTRASTS["phase_d"] = IMAGE_CONTRASTS
 # Baseline conditions borrowed from another phase (same seeds, same trainer).
 BORROW = {"phase_b": ("phase_a", ["scratch", "oneshot_l1_hi", "reinit_hi", "ref"])}
 
@@ -138,17 +152,29 @@ def main(phases):
         if phase in BORROW:
             src, conds = BORROW[phase]
             other = pd.read_csv(OUT / src / "runs.csv")
-            df = pd.concat([df, other[other.condition.isin(conds)]], ignore_index=True)
+            other = other[other.condition.isin(conds)].assign(task=phase)
+            df = pd.concat([df, other], ignore_index=True)
         (OUT / phase).mkdir(parents=True, exist_ok=True)
         df.to_csv(OUT / phase / "runs.csv", index=False)
-        ref_frames = int(df[df.condition.str.contains("ref")].budget.max())
-        s = summarize(df, ref_frames)
+        if "task" not in df:
+            df["task"] = phase
+        df["task"] = df["task"].fillna(phase)
+        parts, cparts = [], []
+        if not df.condition.str.contains("ref").any() or phase.startswith(("pilot", "gl_pilot")):
+            print(f"{phase}: pilot, wrote runs.csv only ({len(df)} rows)")
+            continue
+        for task, sub in df.groupby("task"):
+            ref_frames = int(sub[sub.condition.str.contains("ref")].budget.max())
+            parts.append(summarize(sub, ref_frames).assign(task=task))
+            if phase in CONTRASTS:
+                cparts.append(contrasts(sub, CONTRASTS[phase]).assign(task=task))
+        s = pd.concat(parts, ignore_index=True)
         s.to_csv(OUT / phase / "summary.csv", index=False, float_format="%.4f")
         with pd.option_context("display.width", 250, "display.max_columns", 30, "display.max_rows", 200):
             print(phase)
             print(s.drop(columns=["val_mean"]).round(3).to_string(index=False))
-            if phase in CONTRASTS:
-                c = contrasts(df, CONTRASTS[phase])
+            if cparts:
+                c = pd.concat(cparts, ignore_index=True)
                 c.to_csv(OUT / phase / "contrasts.csv", index=False, float_format="%.4f")
                 print(c.round(3).to_string(index=False))
 
