@@ -50,3 +50,11 @@
 - At 4-32 all routes tie (22.4-22.6 vs scratch 21.8). At 8-64 scratch is slightly ahead (scratch 25.19; one-shot L1 −0.7, p = 0.27; group lasso 1e-4 −1.6, p = 0.043).
 - **The cut never preserves the policy.** Validation right after the cut is 0.1-1.0 at 4-32 and 2-16, for every method. Group lasso 3e-4 keeps 20.8 at 8-64, where it leaves only half the units. So at 2-16 the advantage is not a preserved policy. It comes from a better starting point for fine-tuning: group-lasso cuts beat random init with the same N frames by +8.5 (1e-4, p = 0.022) and +10.7 (3e-4, p < 0.001).
 - Reading: when the target is big enough to learn the task from scratch, pruning offers nothing (8-64, 4-32). When it is too small for that (2-16), the large network's weights, especially when trained with group lasso, give the small one a starting point that scratch training does not find with the same experience. This is the first setting in the follow-up where the answer to "prune or train small?" is "prune".
+
+## Phase D · Breakout (easy MinAtar game, 5 seeds)
+
+- 50 jobs in 77 minutes (service peak 7.9 GB, no failures).
+- Reference 16-128 (T = 2M): 20.54 ± 2.05 held-out. Scratch at T: 15.15 (8-64), 10.23 (4-32), 5.75 (2-16), so capacity matters strongly (2-16 keeps 28%).
+- **Plain one-shot L1 pruning ties budget-matched scratch at every size** (3M frames total): 8-64 17.04 vs 18.07 (−1.0, p = 0.64); 4-32 10.89 vs 11.71 (−0.8, p = 0.56); 2-16 6.05 vs 6.00 (+0.06, p = 0.94).
+- Inherited vs random weights with the same N = 1M fine-tuning frames: +6.3 at 8-64 (p = 0.015), +1.1 at 4-32 (p = 0.33), +0.8 at 2-16 (p = 0.11).
+- No group-lasso arm ran, by the pre-set pilot rule (see decisions).

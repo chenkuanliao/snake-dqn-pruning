@@ -1,0 +1,4 @@
+a,b,label,target,n,diff,sd,ci95,p,task
+oneshot_l1,reinit,inherited vs random init (same N),2-16,5,0.8040,0.8820,1.0952,0.1112,breakout
+oneshot_l1,reinit,inherited vs random init (same N),4-32,5,1.0800,2.1616,2.6840,0.3265,breakout
+oneshot_l1,reinit,inherited vs random init (same N),8-64,5,6.2600,3.3983,4.2195,0.0146,breakout
