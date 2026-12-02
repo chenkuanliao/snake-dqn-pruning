@@ -88,3 +88,7 @@ The standalone report is in [report/index.html](report/index.html). Regenerate i
 python scripts/build_report.py
 python scripts/build_report.py --check
 ```
+
+## Follow-up study
+
+A follow-up tests whether the scratch-over-pruning result came from the pruning method or from the task. It covers diagnostic controls and stronger pruning on feature Snake, plus grid-view Snake and two MinAtar games, where network size matters. Results, figures and reproduction commands are in [`followup/FINDINGS.md`](followup/FINDINGS.md). The code lives in `src/followup/` and its tests in `tests/followup/`.

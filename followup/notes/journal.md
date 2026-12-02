@@ -58,3 +58,22 @@
 - **Plain one-shot L1 pruning ties budget-matched scratch at every size** (3M frames total): 8-64 17.04 vs 18.07 (−1.0, p = 0.64); 4-32 10.89 vs 11.71 (−0.8, p = 0.56); 2-16 6.05 vs 6.00 (+0.06, p = 0.94).
 - Inherited vs random weights with the same N = 1M fine-tuning frames: +6.3 at 8-64 (p = 0.015), +1.1 at 4-32 (p = 0.33), +0.8 at 2-16 (p = 0.11).
 - No group-lasso arm ran, by the pre-set pilot rule (see decisions).
+
+## Phase D · Space Invaders (hard MinAtar game, 5 seeds)
+
+- 50 jobs (service peak 8.2 GB, no failures). Reference 87.66 ± 12.20 held-out. Scratch at T: 60.99 (8-64), 34.44 (4-32), 22.59 (2-16).
+- **Plain one-shot pruning is far worse than scratch here**, with the same 3M total frames: 8-64 22.01 vs 70.53 (−48.5, p = 0.007); 4-32 18.39 vs 35.48 (−17.1, p = 0.006); 2-16 15.74 vs 25.16 (−9.4, p = 0.004). It is also worse than random init with the same 1M fine-tuning frames (−17.1 / −10.9 / −9.4, p ≤ 0.02).
+- The cut itself works (validation 9-14 straight after cutting to 8-64, above random play), but fine-tuning stalls: one seed's 8-64 run stays at 17-19 for the full 1M frames, while random init reaches 32 by 200k. Breakout's pruned fine-tunes improve steadily through the same code path.
+
+## Exploratory group-lasso arm on MinAtar (lambda 1e-4)
+
+- 40 jobs, no failures. Group lasso costs reference quality on both games: Breakout 16.92 vs 20.54 plain, Space Invaders 66.65 vs 87.66.
+- Breakout: group lasso ties scratch at every size (−0.4 / +0.6 / +0.5, p ≥ 0.45) and beats random init at 8-64 (+6.8, p = 0.002).
+- Space Invaders: group lasso removes most of plain pruning's penalty at 4-32 (35.60 vs plain 18.39, +17.2, p = 0.028; vs scratch +0.1, p = 0.99) and halves it at 8-64 (55.14, −15.4 vs scratch, p = 0.079). At 2-16 it is no better than plain (16.66, −8.5 vs scratch, p = 0.054).
+
+## Why do inherited weights hurt on Space Invaders? (diagnostic)
+
+- `scripts/followup_plasticity.py` compares each one-shot L1 starting network (the cut reference) with a random network of the same shape, on the parent's greedy validation states. It writes `plasticity.csv` for Phases C and D.
+- Dead units: almost none in either, for all three tasks (dense layer ≤ 8%; conv 0%). Dense weight RMS: pruned 0.15-0.28 vs random 0.02-0.05, a 5-9x gap in every task. Mean |Q|: pruned 0.3-3.5 vs random 0.05-0.18.
+- Neither feature separates Space Invaders (inherited weights hurt) from Breakout and grid Snake (inherited weights help). The usual loss-of-plasticity markers (dead units, large weights) are present to the same degree everywhere, so they do not explain the reversal. The cause is left open. Candidates worth testing are resetting the last layers before fine-tuning (as in Nikishin et al. 2022), shrink-and-perturb initialization (Ash & Adams 2020), and checking whether the cut reference's policy is a local strategy that epsilon 0.5 exploration does not escape.
+- The first run of this diagnostic hit the 30-minute background limit during its grid-Snake part (the MinAtar table had already been written). The rerun caches each reference's states across its three targets.

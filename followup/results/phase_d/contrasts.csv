@@ -2,3 +2,18 @@ a,b,label,target,n,diff,sd,ci95,p,task
 oneshot_l1,reinit,inherited vs random init (same N),2-16,5,0.8040,0.8820,1.0952,0.1112,breakout
 oneshot_l1,reinit,inherited vs random init (same N),4-32,5,1.0800,2.1616,2.6840,0.3265,breakout
 oneshot_l1,reinit,inherited vs random init (same N),8-64,5,6.2600,3.3983,4.2195,0.0146,breakout
+glx_group,oneshot_l1,EXPLORATORY group lasso 1e-4 vs plain one-shot L1,2-16,5,0.4260,1.0002,1.2419,0.3948,breakout
+glx_group,oneshot_l1,EXPLORATORY group lasso 1e-4 vs plain one-shot L1,4-32,5,1.4560,1.8559,2.3044,0.1542,breakout
+glx_group,oneshot_l1,EXPLORATORY group lasso 1e-4 vs plain one-shot L1,8-64,5,0.5860,2.4599,3.0543,0.6225,breakout
+glx_group,reinit,EXPLORATORY group lasso 1e-4 cut vs random init (same N),2-16,5,1.2300,1.0138,1.2588,0.0534,breakout
+glx_group,reinit,EXPLORATORY group lasso 1e-4 cut vs random init (same N),4-32,5,2.5360,3.8396,4.7675,0.2138,breakout
+glx_group,reinit,EXPLORATORY group lasso 1e-4 cut vs random init (same N),8-64,5,6.8460,1.9856,2.4654,0.0015,breakout
+oneshot_l1,reinit,inherited vs random init (same N),2-16,5,-9.3960,4.9312,6.1229,0.0130,space_invaders
+oneshot_l1,reinit,inherited vs random init (same N),4-32,5,-10.9180,2.0793,2.5818,0.0003,space_invaders
+oneshot_l1,reinit,inherited vs random init (same N),8-64,5,-17.1360,10.2491,12.7260,0.0201,space_invaders
+glx_group,oneshot_l1,EXPLORATORY group lasso 1e-4 vs plain one-shot L1,2-16,5,0.9180,6.5830,8.1739,0.7708,space_invaders
+glx_group,oneshot_l1,EXPLORATORY group lasso 1e-4 vs plain one-shot L1,4-32,5,17.2080,11.4727,14.2452,0.0285,space_invaders
+glx_group,oneshot_l1,EXPLORATORY group lasso 1e-4 vs plain one-shot L1,8-64,5,33.1260,19.3507,24.0270,0.0187,space_invaders
+glx_group,reinit,EXPLORATORY group lasso 1e-4 cut vs random init (same N),2-16,5,-8.4780,9.6809,12.0204,0.1218,space_invaders
+glx_group,reinit,EXPLORATORY group lasso 1e-4 cut vs random init (same N),4-32,5,6.2900,10.9654,13.6154,0.2689,space_invaders
+glx_group,reinit,EXPLORATORY group lasso 1e-4 cut vs random init (same N),8-64,5,15.9900,10.8733,13.5010,0.0303,space_invaders

@@ -123,7 +123,10 @@ IMAGE_CONTRASTS = [
     ("gl3_group", "reinit", "group lasso (secondary lambda) cut vs random init (same N)"),
 ]
 CONTRASTS["phase_c"] = IMAGE_CONTRASTS
-CONTRASTS["phase_d"] = IMAGE_CONTRASTS
+CONTRASTS["phase_d"] = IMAGE_CONTRASTS + [
+    ("glx_group", "oneshot_l1", "EXPLORATORY group lasso 1e-4 vs plain one-shot L1"),
+    ("glx_group", "reinit", "EXPLORATORY group lasso 1e-4 cut vs random init (same N)"),
+]
 # Baseline conditions borrowed from another phase (same seeds, same trainer).
 BORROW = {"phase_b": ("phase_a", ["scratch", "oneshot_l1_hi", "reinit_hi", "ref"])}
 
